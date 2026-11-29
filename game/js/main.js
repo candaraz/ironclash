@@ -102,28 +102,38 @@ function startMatch() {
 // Update game logic per fixed timestep
 function update(delta) {
   accumulatedTime += delta
-  
+
+  // Only simulate while the match is fighting
+  if (gameState !== GAME_STATE.FIGHTING) {
+    accumulatedTime = 0
+  }
+
   // Process fixed-step updates
   while (accumulatedTime >= fixedDelta) {
     // Handle input per player
     const p1State = getPlayerState(1)
     const p2State = getPlayerState(2)
-    
-    // Update fighters
-    updateFighter(fighter1, p1State, fixedDelta / 1000)
-    updateFighter(fighter2, p2State, fixedDelta / 1000)
-    
-    // Check for attacks hitting
-    if (fighter1.state === 'attack_light' || fighter1.state === 'attack_heavy') {
+
+    // Update fighters' facing
+    fighter1.facing = fighter2.x >= fighter1.x ? 1 : -1
+    fighter2.facing = fighter1.x >= fighter2.x ? 1 : -1
+
+    // Check for attacks hitting (only when attack is active)
+    const p1Active = fighter1.state === 'attack_light' || fighter1.state === 'attack_heavy' && fighter1.attackActive
+    const p2Active = fighter2.state === 'attack_light' || fighter2.state === 'attack_heavy' && fighter2.attackActive
+
+    if (fighter1.state === 'attack_light' || (fighter1.state === 'attack_light' && fighter1.attackActive)) {
       const isHeavy = fighter1.state === 'attack_heavy'
-      const result = resolveAttack(fighter1, fighter2, isHeavy)
-      
+      const result = resolveAttack(fighter1, fighter2, isHeavy,
+        fighter1.attackActive
+      )
+
       if (result.hit) {
         // Create hit sparks
         const hitX = fighter2.x
-        const hitY = fighter2.y - 20
-        sparkParticles.push(new HitSpark(hitX, hitY, COLORS.spark, { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
-        
+        const hitY = fighter2.y - 90
+        sparkParticles.push(new HitSpark(hitX, hitY, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
+
         // Play hit sound if not blocked
         if (!result.blocked) {
           playHitSound()
@@ -132,16 +142,18 @@ function update(delta) {
         }
       }
     }
-    
-    if (fighter2.state === 'attack_light' || fighter2.state === 'attack_heavy') {
+
+    if (fighter2.state === 'attack_light' || (fighter2.state === 'attack_light' && fighter2.attackActive)) {
       const isHeavy = fighter2.state === 'attack_heavy'
-      const result = resolveAttack(fighter2, fighter1, isHeavy)
-      
+      const result = resolveAttack(fighter2, fighter1, isHeavy,
+        fighter2.attackActive
+      )
+
       if (result.hit) {
         const hitX = fighter1.x
-        const hitY = fighter1.y - 20
-        sparkParticles.push(new HitSpark(hitX, hitY, COLORS.spark, { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
-        
+        const hitY = fighter1.y - 90
+        sparkParticles.push(new HitSpark(hitX, hitY, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
+
         if (!result.blocked) {
           playHitSound()
         } else {
@@ -149,7 +161,7 @@ function update(delta) {
         }
       }
     }
-    
+
     // Count down round timer (only when fighting)
     if (roundState === ROUND_STATE.FIGHTING) {
       roundTime -= fixedDelta / 1000
@@ -162,19 +174,20 @@ function update(delta) {
         } else if (fighter2.health > fighter1.health) {
           // Vektor wins by time
           matchWinsP2++
+        } else {
+          // Tie health - nobody wins
         }
-        // If tied health, no one gets a win point - replay round
         roundState = ROUND_STATE.END
         gameState = GAME_STATE.ROUND_END
       }
     }
-    
+
     // Check for KO
     if (fighter1.health <= 0 && fighter1.state !== 'ko') {
       fighter1.state = 'ko'
       playKOSound()
+      gameState = GAME_STATE.ROUND_END
       setTimeout(() => {
-        matchWinsP2++ // Bruno KO'd
         if (matchWinsP2 < WINS_NEEDED && matchWinsP1 < WINS_NEEDED) {
           startRound()
         } else {
@@ -182,12 +195,12 @@ function update(delta) {
         }
       }, 2000) // Show KO for 2 seconds
     }
-    
+
     if (fighter2.health <= 0 && fighter2.state !== 'ko') {
       fighter2.state = 'ko'
       playKOSound()
+      gameState = GAME_STATE.ROUND_END
       setTimeout(() => {
-        matchWinsP1++ // Vektor KO'd
         if (matchWinsP1 < WINS_NEEDED && matchWinsP2 < WINS_NEEDED) {
           startRound()
         } else {
@@ -195,17 +208,17 @@ function update(delta) {
         }
       }, 2000)
     }
-    
+
     accumulatedTime -= fixedDelta
   }
-  
+
   // Update spark particles
   sparkParticles = sparkParticles.filter(s => {
     s.update(fixedDelta)
     return s.life > 0
   })
-  initInput()
 }
+
 
 // Main game loop
 function gameLoop(timestamp) {
@@ -217,7 +230,7 @@ function gameLoop(timestamp) {
   // Render
   render(fighter1, fighter2, roundTime, roundState, sparkParticles)
   
-  // State machine transitions
+    // State machine transitions
   switch (gameState) {
     case GAME_STATE.TITLE:
       // Wait for Start
@@ -249,8 +262,11 @@ function gameLoop(timestamp) {
       }
       break
   }
-  
+
+  initInput()
+
   requestAnimationFrame(gameLoop)
+
 }
 
 // Attach input after first interaction

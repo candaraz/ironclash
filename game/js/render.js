@@ -12,12 +12,12 @@ const COLORS = {
   chimney: '#2a1a0a',     // dark chimney
   floorLine: '#ffddaa',   // lit floor
   fighter1Color: '#ff6b35', // Bruno orange
-  fighter2Color: '#3ddavd', // Vektor teal
+  fighter2Color: '#35e0d0', // Vektor teal
   text: '#f0e6d2',        // off-white text
   healthBarBack: '#2a1a0a', // dark health bar background
   healthBarFill1: '#ff4400',
-  healthBarFill2: '#3ddavd',
-  spark: '#ffeecs'        // hit spark color
+  healthBarFill2: '#35e0d0',
+  spark: '#ffeecc'        // hit spark color
 }
 
 // Initialize render with canvas context
@@ -105,102 +105,107 @@ function drawStage() {
   }
 }
 
-// Draw a fighter chunky silhouette
 function drawFighter(fighter, color, isBruno) {
   if (!ctx) return
-  
   const x = Math.round(fighter.x)
   const y = Math.round(fighter.y)
-  const facing = fighter.facing // 1 = right, -1 = left
+  const facing = fighter.facing
   const state = fighter.state
-  
+
   ctx.save()
   ctx.translate(x, y)
-  
-  // Flip if facing left
-  if (facing < 0) {
-    ctx.scale(-1, 1)
-    ctx.translate(-x, 0) // adjust after scale
+  ctx.scale(facing, 1)
+
+  if (state === 'ko') {
+    ctx.beginPath()
+    ctx.rect(-48, -22, 96, 24)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(60, -12, 13, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+    return
   }
-  
-  ctx.fillStyle = color
-  ctx.strokeStyle = color
-  ctx.lineWidth = 3
-  
-  // Body dimensions
-  const bodyWidth = 70
-  const bodyHeight = 90
-  const armLength = 40
-  const legLength = 50
-  
-  // Body torso
-  ctx.beginPath()
-  const torsoX = facing * 20 // offset based on facing
-  ctx.rect(torsoX, 20, bodyWidth, bodyHeight)
-  ctx.fill()
-  
-  // Head
-  ctx.beginPath()
-  ctx.arc(torsoX + bodyWidth / 2, 5, 14, 0, Math.PI * 2)
-  ctx.fill()
-  
-  // Eyes - bright dots
-  ctx.fillStyle = '#fff'
-  ctx.beginPath()
-  ctx.arc(torsoX + bodyWidth / 2 - 5, 5, 4, 0, Math.PI * 2) // left eye
-  ctx.arc(torsoX + bodyWidth / 2 + 5, 5, 4, 0, Math.PI * 2) // right eye
-  ctx.fill()
-  
-  // Arms based on state
-  if (state === 'attack_light' || state === 'attack_heavy') {
-    // Attack pose: arm extended
-    const attackArmLen = state === 'attack_heavy' ? 80 : 60
-    
-    ctx.beginPath()
-    if (facing > 0) {
-      ctx.moveTo(torsoX + bodyWidth, 40)
-      ctx.lineTo(torsoX + bodyWidth + attackArmLen, 40)
-    } else {
-      ctx.moveTo(torsoX - bodyWidth, 40)
-      ctx.lineTo(torsoX - bodyWidth - attackArmLen, 40)
-    }
-    ctx.stroke()
-  } else if (state === 'jump') {
-    // Jump pose: arms up
-    ctx.beginPath()
-    ctx.moveTo(torsoX + bodyWidth, 30)
-    ctx.lineTo(torsoX + bodyWidth + 30, 5)
-    ctx.moveTo(torsoX - bodyWidth, 30)
-    ctx.lineTo(torsoX - bodyWidth - 30, 5)
-    ctx.stroke()
-  } else {
-    // Idle/walk: arms at sides
-    ctx.beginPath()
-    // Left arm
-    ctx.moveTo(torsoX - bodyWidth, 50)
-    ctx.lineTo(torsoX - bodyWidth - armLength, 50)
-    // Right arm
-    ctx.moveTo(torsoX + bodyWidth, 50)
-    ctx.lineTo(torsoX + bodyWidth + armLength, 50)
-    ctx.stroke()
-  }
-  
+
+  const torsoW = isBruno ? 64 : 44
+  const torsoH = isBruno ? 84 : 96
+  const hipY = -52
+  const shoulderY = hipY - torsoH
+
   // Legs
   ctx.beginPath()
-  // Left leg
-  ctx.moveTo(torsoX + 10, bodyHeight + 20)
-  ctx.lineTo(torsoX + 15, bodyHeight + 20 + legLength)
-  // Right leg
-  ctx.moveTo(torsoX + bodyWidth - 10, bodyHeight + 20)
-  ctx.lineTo(torsoX + bodyWidth - 15, bodyHeight + 20 + legLength)
+  if (state === 'jump') {
+    ctx.moveTo(-10, hipY); ctx.lineTo(-16, -14)
+    ctx.moveTo(10, hipY); ctx.lineTo(20, -24)
+  } else if (state === 'walk') {
+    ctx.moveTo(-10, hipY); ctx.lineTo(-20, 0)
+    ctx.moveTo(10, hipY); ctx.lineTo(22, -6)
+  } else {
+    ctx.moveTo(-12, hipY); ctx.lineTo(-16, 0)
+    ctx.moveTo(12, hipY); ctx.lineTo(16, 0)
+  }
   ctx.stroke()
-  
-  // Highlight/shine on top of head
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)'
+
+  // Torso
   ctx.beginPath()
-  ctx.arc(torsoX + bodyWidth / 2, 5, 6, 0, Math.PI * 2)
+  ctx.rect(-torsoW / 2, shoulderY, torsoW, torsoH)
   ctx.fill()
-  
+
+  // Head
+  ctx.beginPath()
+  ctx.arc(0, shoulderY - 14, 13, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Silhouette marker: BRUNO gets a brow band, VEKTOR gets a crest spike
+  ctx.beginPath()
+  if (isBruno) {
+    ctx.rect(-13, shoulderY - 22, 26, 6)
+    ctx.fill()
+  } else {
+    ctx.moveTo(0, shoulderY - 24)
+    ctx.lineTo(0, shoulderY - 40)
+    ctx.stroke()
+  }
+
+  // Eye
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.arc(5, shoulderY - 14, 3, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Arms
+  ctx.strokeStyle = color
+  ctx.beginPath()
+  if (state === 'attack_light' || state === 'attack_heavy') {
+    const reach = state === 'attack_heavy' ? 118 : 88
+    ctx.moveTo(torsoW / 2 - 4, shoulderY + 16)
+    ctx.lineTo(reach, shoulderY + 20)
+    ctx.moveTo(-torsoW / 2 + 4, shoulderY + 16)
+    ctx.lineTo(-18, shoulderY + 44)
+  } else if (state === 'block') {
+    ctx.moveTo(torsoW / 2 - 4, shoulderY + 14)
+    ctx.lineTo(torsoW / 2 + 16, shoulderY + 30)
+    ctx.lineTo(torsoW / 2 + 16, shoulderY + 62)
+    ctx.moveTo(-torsoW / 2 + 4, shoulderY + 14)
+    ctx.lineTo(torsoW / 2 + 10, shoulderY + 52)
+  } else if (state === 'hitstun') {
+    ctx.moveTo(torsoW / 2 - 4, shoulderY + 16)
+    ctx.lineTo(torsoW / 2 + 6, shoulderY + 48)
+    ctx.moveTo(-torsoW / 2 + 4, shoulderY + 16)
+    ctx.lineTo(-torsoW / 2 - 14, shoulderY + 40)
+  } else if (state === 'jump') {
+    ctx.moveTo(torsoW / 2 - 4, shoulderY + 16)
+    ctx.lineTo(torsoW / 2 + 18, shoulderY - 8)
+    ctx.moveTo(-torsoW / 2 + 4, shoulderY + 16)
+    ctx.lineTo(-torsoW / 2 - 18, shoulderY - 8)
+  } else {
+    ctx.moveTo(torsoW / 2 - 4, shoulderY + 16)
+    ctx.lineTo(torsoW / 2 + 10, shoulderY + 46)
+    ctx.moveTo(-torsoW / 2 + 4, shoulderY + 16)
+    ctx.lineTo(-torsoW / 2 - 10, shoulderY + 46)
+  }
+  ctx.stroke()
+
   ctx.restore()
 }
 
@@ -222,99 +227,106 @@ function drawSparks(sparks) {
 }
 
 // Draw HUD: health bars, timer, round info
-function drawHUD(fighter1, fighter2, roundTime, roundState, sparkParticles) {
+function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   if (!ctx) return
-  
+
   // Health bars background
   const barHeight = 25
   const barWidth = 200
   const barY = 20
-  
+
   // Player 1 health bar
   ctx.fillStyle = COLORS.healthBarBack
   ctx.fillRect(20, barY, barWidth, barHeight)
-  
+
   // Player 1 health fill
   const p1HealthPercent = Math.max(0, fighter1.health / fighter1.maxHealth)
   ctx.fillStyle = fighter1.type === 'BRUNO' ? COLORS.healthBarFill1 : COLORS.healthBarFill2
   ctx.fillRect(20, barY, barWidth * p1HealthPercent, barHeight)
-  
+
   // Player 1 name
   ctx.fillStyle = COLORS.text
   ctx.font = 'bold 16px sans-serif'
   ctx.fillText('BRUNO', 20, barY - 5)
-  
+
   // Player 2 health bar
   ctx.fillStyle = '#2a1a0a'
   ctx.fillRect(STAGE_W - 20 - barWidth, barY, barWidth, barHeight)
-  
-  // Player 2 health fill (draw from right to left for p2)
+
+  // Player 2 health fill (draw from left to right for p2)
   const p2HealthPercent = Math.max(0, fighter2.health / fighter2.maxHealth)
   ctx.fillStyle = fighter2.type === 'BRUNO' ? COLORS.healthBarFill1 : COLORS.healthBarFill2
-  ctx.fillRect(STAGE_W - 20, barY, barWidth * (1 - p2HealthPercent), barHeight)
-  
+  ctx.fillRect(STAGE_W - 20 - barWidth * p2HealthPercent, barY, barWidth * p2HealthPercent, barHeight)
+
   // Player 2 name
   ctx.fillStyle = COLORS.text
   ctx.font = 'bold 16px sans-serif'
   ctx.fillText('VEKTOR', STAGE_W - 20 - ctx.measureText('VEKTOR').width, barY - 5)
-  
+
   // Round timer
   const minutes = Math.floor(roundTime / 60)
-  const seconds = Math.round(roundTime % 60)
+  const seconds = Math.floor(roundTime % 60)
   const timerText = `${minutes}:${seconds.toString().padStart(2, '0')}`
-  
+
   ctx.fillStyle = COLORS.text
   ctx.font = 'bold 24px sans-serif'
   const timerWidth = ctx.measureText(timerText).width
   ctx.fillText(timerText, STAGE_W / 2 - timerWidth / 2, barY + 35)
-  
-  // Round state text
-  let roundText = ''
-  let centerY = STAGE_H / 2
-  
-  if (roundState === 'intro') {
-    roundText = 'FIGHT'
-    centerY = STAGE_H / 2 - 20
-  } else if (roundState === 'round_end') {
-    // Check who won
-    if (fighter1.health <= 0 && fighter2.health > 0) {
-      roundText = 'VEKTOR WINS ROUND'
-    } else if (fighter2.health <= 0 && fighter1.health > 0) {
-      roundText = 'BRUNO WINS ROUND'
-    } else if (fighter1.health <= 0 && fighter2.health <= 0) {
-      roundText = 'DOUBLE KO'
-    } else {
-      roundText = 'TIME OUT'
-    }
+
+  // Round win pips
+  ctx.fillStyle = fighter1.type === 'BRUNO' ? COLORS.healthBarFill1 : COLORS.healthBarFill2
+  for (let i = 0; i < wins.p1; i++) {
+    ctx.beginPath()
+    ctx.arc(30 + i * 18, barY + barHeight + 14, 5, 0, Math.PI * 2)
+    ctx.fill()
   }
-  
-  if (roundText) {
-    ctx.fillStyle = COLORS.text
-    ctx.font = 'bold 20px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(roundText, STAGE_W / 2, centerY)
-    ctx.textAlign = 'left'
+  ctx.fillStyle = fighter2.type === 'BRUNO' ? COLORS.healthBarFill1 : COLORS.healthBarFill2
+  for (let i = 0; i < wins.p2; i++) {
+    ctx.beginPath()
+    ctx.arc(STAGE_W - 30 - i * 18, barY + barHeight + 14, 5, 0, Math.PI * 2)
+    ctx.fill()
   }
-  
-  // Control hints at bottom
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'
-  ctx.font = '11px sans-serif'
+
+  // Display-state banners
   ctx.textAlign = 'center'
-  ctx.fillText('P1: A/D move, W jump, S block, F/G attack | P2: Arrows move, Up jump, Down block, K/L attack', STAGE_W / 2, STAGE_H - 10)
+  if (displayState === 'title') {
+    ctx.fillStyle = COLORS.text
+    ctx.font = 'bold 54px sans-serif'
+    ctx.fillText('IRONCLASH', STAGE_W / 2, 300)
+    ctx.font = 'bold 20px sans-serif'
+    ctx.fillText('BRUNO vs VEKTOR', STAGE_W / 2, 340)
+    ctx.font = '16px sans-serif'
+    ctx.fillText('Press F or K to fight — first to 2 rounds', STAGE_W / 2, 380)
+  } else if (displayState === 'round_end') {
+    ctx.fillStyle = COLORS.text
+    ctx.font = 'bold 34px sans-serif'
+    let roundText = 'TIME OUT'
+    if (fighter1.health <= 0 && fighter2.health > 0) roundText = 'K.O. — VEKTOR TAKES THE ROUND'
+    else if (fighter2.health <= 0 && fighter1.health > 0) roundText = 'K.O. — BRUNO TAKES THE ROUND'
+    else if (fighter1.health > fighter2.health) roundText = 'TIME — BRUNO TAKES THE ROUND'
+    else if (fighter2.health > fighter1.health) roundText = 'TIME — VEKTOR TAKES THE ROUND'
+    ctx.fillText(roundText, STAGE_W / 2, 320)
+  } else if (displayState === 'match_end') {
+    ctx.fillStyle = COLORS.text
+    ctx.font = 'bold 40px sans-serif'
+    ctx.fillText(wins.p1 > wins.p2 ? 'BRUNO WINS THE MATCH' : 'VEKTOR WINS THE MATCH', STAGE_W / 2, 320)
+    ctx.font = '16px sans-serif'
+    ctx.fillText('Press F or K for a rematch', STAGE_W / 2, 356)
+  }
   ctx.textAlign = 'left'
 }
 
 // Main render function - called each frame
-export function render(fighter1, fighter2, roundTime, roundState, sparkParticles = []) {
+export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }) {
   if (!ctx) return
-  
+
   // Get fighter colors based on type
   const color1 = fighter1.type === 'BRUNO' ? COLORS.fighter1Color : COLORS.fighter2Color
   const color2 = fighter2.type === 'BRUNO' ? COLORS.fighter1Color : COLORS.fighter2Color
-  
+
   drawStage()
-  drawFighter(fighter1, color1, true) // isBruno = true for p1
-  drawFighter(fighter2, color2, false) // isBruno = false for p2
+  drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
+  drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
   drawSparks(sparkParticles)
-  drawHUD(fighter1, fighter2, roundTime, roundState, sparkParticles)
+  drawHUD(fighter1, fighter2, roundTime, gameState === GAME_STATE.FIGHTING ? 'fighting' : gameState, { p1: matchWinsP1, p2: matchWinsP2 })
 }

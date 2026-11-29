@@ -109,10 +109,12 @@ function drawStage() {
   ctxLocal.fillStyle = COLORS.pillarEdge
   ctxLocal.fillRect(STAGE_W - 312, 0, 8, FLOOR_Y)
 
-  // Banner between pillars - deep red cloth with gold emblem and sway
+  // Banner hanging between pillars near the TOP of the stage
+  // Pillars are at x=280 and x=STAGE_W-320, spanning from y=0 to y=FLOOR_Y
+  // Banner cord attaches to pillar tops at y=80, banner hangs down to around y=90-160
   const bannerX1 = 320
   const bannerX2 = STAGE_W - 320
-  const bannerBaseY = FLOOR_Y - 80
+  const bannerBaseY = 80 + (Math.random() * 30) // 80 to 110: cord attachment y-level
   const bannerHeight = 25 + (Math.random() * 10)
   const bannerWidth = bannerX2 - bannerX1
   const swayOffset = Math.sin(Date.now() / 150) * 3 // sway in pixels
@@ -928,8 +930,9 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
 
     // Both fighters large in idle poses facing each other
     // Draw BRUNO facing right (left to right)
+    // Position fighter so feet stand on the floor at FLOOR_Y
     ctx.save()
-    ctx.translate(STAGE_W / 4, 180)
+    ctx.translate(STAGE_W / 4, 0)
     ctx.scale(1, 1) // facing right by default
     // Determine isBruno from fighter's own type, not undefined variable
     drawFighterTitle(fighter1, fighter1.type === 'BRUNO')
@@ -937,7 +940,7 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
 
     // Draw VEKTOR facing left (right to left)
     ctx.save()
-    ctx.translate(STAGE_W * 3 / 4, 180)
+    ctx.translate(STAGE_W * 3 / 4, 0)
     ctx.scale(-1, 1) // face left
     drawFighterTitle(fighter2, fighter2.type === 'BRUNO')
     ctx.restore()
@@ -1005,6 +1008,38 @@ function drawFighterTitle(fighter, isBruno) {
   ctx.moveTo(torsoW / 2 - 5 * SCALE, 35 * SCALE)
   ctx.lineTo(torsoW / 2 + 10 * SCALE, 50 * SCALE)
   ctx.stroke()
+
+  // --- Draw legs extending to floor ---
+  // Compute leg length so feet land at FLOOR_Y
+  const torsoBottomY = 20 * SCALE + torsoH * SCALE  // relative to translate origin
+  const legLength = FLOOR_Y - torsoBottomY  // length from torso bottom to floor
+
+  ctx.strokeStyle = color
+  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
+  ctx.lineCap = 'round'
+
+  // Left leg
+  ctx.beginPath()
+  ctx.moveTo(-torsoW / 2, torsoBottomY)  // hip
+  ctx.lineTo(-torsoW / 2 - 5 * SCALE, torsoBottomY + legLength * 0.4)  // knee
+  ctx.lineTo(-torsoW / 2 - 8 * SCALE, torsoBottomY + legLength * 0.8)  // ankle
+  ctx.lineTo(-torsoW / 2 - 10 * SCALE, FLOOR_Y)  // foot end
+  ctx.stroke()
+
+  // Right leg
+  ctx.beginPath()
+  ctx.moveTo(torsoW / 2, torsoBottomY)  // hip
+  ctx.lineTo(torsoW / 2 + 5 * SCALE, torsoBottomY + legLength * 0.4)  // knee
+  ctx.lineTo(torsoW / 2 + 8 * SCALE, torsoBottomY + legLength * 0.8)  // ankle
+  ctx.lineTo(torsoW / 2 + 10 * SCALE, FLOOR_Y)  // foot end
+  ctx.stroke()
+
+  // Foot rectangles
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.rect(-torsoW / 2 - 8 * SCALE, FLOOR_Y - 5 * SCALE, 16 * SCALE, 8 * SCALE)
+  ctx.rect(torsoW / 2 - 8 * SCALE, FLOOR_Y - 5 * SCALE, 16 * SCALE, 8 * SCALE)
+  ctx.fill()
 
   ctx.restore()
 }
@@ -1117,8 +1152,8 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   const fighter1Y = FLOOR_Y - footRelativeY
   const fighter2Y = FLOOR_Y - footRelativeY
 
-  drawFighter(fighter1, color1, fighter1.type === 'BRUNO', fighter1Y - 52 * SCALE)
-  drawFighter(fighter2, color2, fighter2.type === 'BRUNO', fighter2Y - 52 * SCALE)
+  drawFighter(fighter1, color1, fighter1.type === 'BRUNO', 0)
+  drawFighter(fighter2, color2, fighter2.type === 'BRUNO', 0)
   drawSparks(sparkParticles)
   drawHUD(fighter1, fighter2, roundTime, displayState, wins)
 }

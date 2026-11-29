@@ -266,6 +266,8 @@ export function init(canvasElement) {
   
   // Start game loop
   lastTime = 0
+  fighter1 = createFighter('BRUNO', 1, 200) // left side
+  fighter2 = createFighter('VEKTOR', 2, STAGE_W - 200) // right side
   requestAnimationFrame(gameLoop)
   
   // Make game state available for debugging/inspection

@@ -1,4 +1,4 @@
-import { initInput, getPlayerState } from './input.js'
+import { initInput, getPlayerState, attachInput } from './input.js'
 import { createFighter, updateFighter, canAct } from './fighters.js'
 import { resolveAttack, HitSpark, resetBlocks } from './combat.js'
 import { initRender, render } from './render.js'

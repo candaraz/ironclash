@@ -1,4 +1,8 @@
-import { FIGHTER_STATE, FIGHTER_DATA } from './fighters.js'
+import { FIGHTER_STATE, FIGHTER_DATA, addMeter } from './fighters.js'
+import {
+  STAGE_W, METER_ON_LAND_LIGHT, METER_ON_LAND_HEAVY, METER_ON_TAKE,
+  FIREBALL_SPEED, FIREBALL_DAMAGE, FIREBALL_CHIP
+} from './config.js'
 
 // Hit spark particle
 export class HitSpark {
@@ -36,8 +40,9 @@ export class HitSpark {
 // Attack resolution
 export function resolveAttack(attacker, defender, isHeavy) {
   const attackerData = FIGHTER_DATA[attacker.type]
-  const defenderData = FIGHTER_DATA[defender.type]
   if (attacker.hasHit) return { hit: false, damage: 0, knockback: 0 }
+  // A downed fighter cannot be hit again until the next round
+  if (defender.state === FIGHTER_STATE.KO) return { hit: false, damage: 0, knockback: 0 }
 
   const reach = isHeavy ? attackerData.reachHeavy : attackerData.reachLight
   const attackBox = {
@@ -80,6 +85,7 @@ export function resolveAttack(attacker, defender, isHeavy) {
     const blockDir = defender.x > attacker.x ? 1 : -1
     defender.knockback = blockDir * knockback
     attacker.hasHit = true
+    addMeter(defender, METER_ON_TAKE)
     return { hit: true, damage, knockback, blocked: true }
   }
 
@@ -98,7 +104,78 @@ export function resolveAttack(attacker, defender, isHeavy) {
   defender.hitstopTimer = hitstopDuration
   attacker.hasHit = true
 
+  // Meter: the attacker builds on a clean hit, the defender builds on taking one
+  addMeter(attacker, isHeavy ? METER_ON_LAND_HEAVY : METER_ON_LAND_LIGHT)
+  addMeter(defender, METER_ON_TAKE)
+
   return { hit: true, damage, knockback, blocked: false }
+}
+
+// A meter-burn projectile: travels flat, one per fighter, dies on contact or offscreen
+export class Projectile {
+  constructor(owner, color) {
+    this.owner = owner
+    this.color = color
+    this.x = owner.x + owner.facing * 54
+    this.y = owner.y - 104
+    this.vx = owner.facing * FIREBALL_SPEED
+    this.radius = 17
+    this.age = 0
+    this.life = 2.4 // seconds before it fizzles out
+    this.dead = false
+  }
+
+  update(delta, defender) {
+    this.age += delta
+    this.life -= delta
+    this.x += this.vx * delta
+
+    if (this.life <= 0 || this.x < -80 || this.x > STAGE_W + 80) {
+      this.dead = true
+      return null
+    }
+
+    if (defender.state === FIGHTER_STATE.KO) return null
+
+    const closeX = Math.abs(this.x - defender.x) < this.radius + 22
+    const closeY = Math.abs(this.y - (defender.y - 70)) < 70 + this.radius
+    if (!closeX || !closeY) return null
+
+    this.dead = true
+    return this.hitFighter(defender)
+  }
+
+  hitFighter(defender) {
+    const blocked = defender.isBlocking
+    const damage = blocked ? FIREBALL_CHIP : FIREBALL_DAMAGE
+    const dir = this.vx > 0 ? 1 : -1
+
+    defender.health = Math.max(0, defender.health - damage)
+    defender.state = FIGHTER_STATE.HITSTUN
+    defender.knockback = dir * (blocked ? 90 : 260)
+    defender.hitstopTimer = blocked ? 70 : 110
+    addMeter(defender, METER_ON_TAKE)
+
+    return { hit: true, blocked, damage, x: this.x, y: this.y, color: this.color }
+  }
+}
+
+// Short muzzle-flash bloom at the casting hands
+export class MuzzleFlash {
+  constructor(x, y, color) {
+    this.kind = 'flash'
+    this.x = x
+    this.y = y
+    this.color = color
+    this.size = 26
+    this.life = 160
+    this.maxLife = 160
+  }
+
+  update(delta) {
+    this.life -= delta
+    this.size += delta * 0.22
+  }
 }
 
 // Reset block states at start of frame

@@ -1,4 +1,4 @@
-import { STAGE_W, STAGE_H, FLOOR_Y } from './config.js'
+import { STAGE_W, STAGE_H, FLOOR_Y, METER_MAX, SPECIAL_COST } from './config.js'
 
 // Canvas context reference
 let ctx = null
@@ -358,6 +358,34 @@ function computePose(fighter, isBruno) {
       rightLeg = frontLeg(4, -24)
       break
 
+    case 'dash':
+      // leaning into the burst, arms swept back
+      leftArm = arm(-1, -(halfShoulders + 16), topY + 26, -(halfShoulders + 26), topY + 6)
+      rightArm = arm(1, halfShoulders + 12, topY + 32, halfShoulders + 22, topY + 12)
+      leftLeg = rearLeg(-8)
+      rightLeg = frontLeg(12)
+      headDX = 7
+      headDY = 1
+      break
+
+    case 'special_cast':
+      // both hands thrust forward to release the orb
+      leftArm = arm(-1, -(halfShoulders - 4), topY + 14, 62, topY + 8)
+      rightArm = arm(1, halfShoulders - 4, topY + 18, 64, topY + 12)
+      leftLeg = rearLeg()
+      rightLeg = frontLeg(4)
+      headDX = 3
+      break
+
+    case 'victory':
+      // both fists raised overhead
+      leftArm = arm(-1, -(halfShoulders + 4), topY - 24, -(halfShoulders - 8), topY - 56)
+      rightArm = arm(1, halfShoulders + 4, topY - 24, halfShoulders - 8, topY - 56)
+      leftLeg = rearLeg()
+      rightLeg = frontLeg()
+      headDY = -2
+      break
+
     case 'attack_light':
       // striking arm extends straight out from the shoulder toward the opponent
       leftArm = guardRear()
@@ -516,12 +544,71 @@ function drawLegSegment(l, color, fistColor, lineW, footW) {
   ctx.fillRect(l.ankle.x - footW / 2, l.foot.y - 7, footW, 7)
 }
 
+// Draw the meter-burn projectiles: a glowing orb with a short trail
+function drawProjectiles(projectiles) {
+  if (!ctx) return
+
+  projectiles.forEach(orb => {
+    const pulse = 1 + Math.sin((orb.age || 0) * 20) * 0.08
+    const radius = orb.radius * pulse
+    const dir = Math.sign(orb.vx) || 1
+
+    ctx.save()
+
+    // Trail behind the orb
+    ctx.globalAlpha = 0.35
+    ctx.fillStyle = orb.color
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath()
+      ctx.arc(orb.x - dir * i * 13, orb.y, Math.max(2, radius * (0.55 - i * 0.12)), 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    // Outer glow
+    ctx.globalAlpha = 1
+    const glow = ctx.createRadialGradient(orb.x, orb.y, 2, orb.x, orb.y, radius * 2)
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
+    glow.addColorStop(0.35, orb.color)
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(orb.x, orb.y, radius * 2, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Hot core
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(orb.x, orb.y, radius * 0.45, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.restore()
+  })
+}
+
 // Draw hit sparks - burst of short bright streaks radiating from hit point plus a small ring
 function drawSparks(sparks) {
   if (!ctx) return
 
   sparks.forEach(spark => {
     if (spark.life <= 0) return
+
+    // Muzzle flash: a single bright bloom that fades
+    if (spark.kind === 'flash') {
+      const t = Math.max(0, spark.life / spark.maxLife)
+      const glow = ctx.createRadialGradient(spark.x, spark.y, 2, spark.x, spark.y, spark.size)
+      glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
+      glow.addColorStop(0.35, spark.color)
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+
+      ctx.save()
+      ctx.globalAlpha = t
+      ctx.fillStyle = glow
+      ctx.beginPath()
+      ctx.arc(spark.x, spark.y, spark.size, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      return
+    }
 
     ctx.save()
     ctx.globalAlpha = Math.max(0.1, spark.life / spark.maxLife)
@@ -689,6 +776,47 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     ctx.fill()
   }
 
+  // --- Special meter: thin bar under each health bar ---
+  const meterY = barY + barHeight + 10 * SCALE
+  const meterH = 8
+
+  const drawMeter = (fighter, x, fromRight) => {
+    const pct = Math.max(0, Math.min(1, fighter.meter / METER_MAX))
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)'
+    ctx.fillRect(x, meterY, barWidth, meterH)
+
+    // Half-meter tick: the point where the special becomes available
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'
+    ctx.fillRect(x + barWidth / 2 - 1, meterY, 2, meterH)
+
+    const width = barWidth * pct
+    if (width <= 0) return
+
+    const gradient = ctx.createLinearGradient(x, meterY, x + barWidth, meterY)
+    if (fighter.type === 'BRUNO') {
+      gradient.addColorStop(0, '#ffb055')
+      gradient.addColorStop(1, '#ff6a00')
+    } else {
+      gradient.addColorStop(0, '#7ff0ff')
+      gradient.addColorStop(1, '#12a8c4')
+    }
+    const startX = fromRight ? x + barWidth - width : x
+    ctx.fillStyle = gradient
+    ctx.fillRect(startX, meterY, width, meterH)
+
+    // Glow once there is enough meter for a special
+    if (pct >= SPECIAL_COST / METER_MAX) {
+      const pulse = 0.35 + Math.abs(Math.sin(Date.now() / 260)) * 0.4
+      ctx.strokeStyle = `rgba(255, 255, 255, ${pulse.toFixed(2)})`
+      ctx.lineWidth = 2
+      ctx.strokeRect(startX + 1, meterY + 1, Math.max(0, width - 2), meterH - 2)
+    }
+  }
+
+  drawMeter(fighter1, 25 * SCALE, false)
+  drawMeter(fighter2, STAGE_W - 25 * SCALE - barWidth, true)
+
   // --- Centre timer disc ---
   // On title screen, skip the timer disc to avoid overlapping the IRONCLASH banner
   if (displayState !== 'title') {
@@ -732,7 +860,36 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     // title screen adds no second pair of bodies here.
     ctx.fillStyle = COLORS.text
     ctx.font = '16px sans-serif'
-    ctx.fillText('Press F or K to fight — first to 2 rounds', STAGE_W / 2, 320)
+    ctx.fillText('Press F or K to fight — first to 2 rounds', STAGE_W / 2, 330)
+
+    // Controls listing
+    ctx.font = 'bold 15px sans-serif'
+    ctx.fillStyle = '#d1a24c'
+    ctx.fillText('BRUNO — PLAYER 1', STAGE_W / 2 - 260, 396)
+    ctx.fillText('VEKTOR — PLAYER 2', STAGE_W / 2 + 260, 396)
+
+    ctx.font = '15px sans-serif'
+    ctx.fillStyle = COLORS.text
+    const p1Controls = [
+      'A / D   move',
+      'double-tap A / D   dash',
+      'W   jump',
+      'S   block',
+      'F   light attack',
+      'G   heavy attack',
+      'H   special (50 meter)'
+    ]
+    const p2Controls = [
+      '← / →   move',
+      'double-tap ← / →   dash',
+      '↑   jump',
+      '↓   block',
+      'K   light attack',
+      'L   heavy attack',
+      'J   special (50 meter)'
+    ]
+    p1Controls.forEach((line, i) => ctx.fillText(line, STAGE_W / 2 - 260, 426 + i * 25))
+    p2Controls.forEach((line, i) => ctx.fillText(line, STAGE_W / 2 + 260, 426 + i * 25))
   } else if (displayState === 'round_end') {
     ctx.fillStyle = COLORS.text
     ctx.font = 'bold 32px sans-serif'
@@ -749,6 +906,28 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     ctx.font = '16px sans-serif'
     ctx.fillText('Press F or K for a rematch', STAGE_W / 2, 320)
   }
+
+  ctx.textAlign = 'left'
+}
+
+// Big centre announcement: ROUND N / FIGHT! / K.O.
+function drawBanner(banner) {
+  const t = Math.max(0, Math.min(1, banner.t || 0))
+  const pop = t < 0.18 ? 1.35 - (t / 0.18) * 0.35 : 1
+  const alpha = t > 0.82 ? 1 - (t - 0.82) / 0.18 : 1
+
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, alpha)
+  ctx.translate(STAGE_W / 2, 296)
+  ctx.scale(pop, pop)
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 84px sans-serif'
+  ctx.lineWidth = 10
+  ctx.strokeStyle = 'rgba(10, 6, 20, 0.85)'
+  ctx.strokeText(banner.text, 0, 0)
+  ctx.fillStyle = banner.text === 'K.O.' ? '#ff5a3c' : '#ffd36b'
+  ctx.fillText(banner.text, 0, 0)
+  ctx.restore()
 
   ctx.textAlign = 'left'
 }
@@ -826,12 +1005,21 @@ function drawFighter(fighter, color, isBruno, yOffset = 0) {
 }
 
 // Main render function - called each frame
-export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }) {
+export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }, extras = {}) {
   if (!ctx) return
+
+  const { projectiles = [], shake = { x: 0, y: 0 }, banner = null } = extras
 
   // Get fighter colors based on type
   const color1 = fighter1.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
   const color2 = fighter2.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
+
+  // Clear the full canvas first so a shaken stage never leaves stale edges
+  clear()
+
+  // Screen shake moves the whole stage, fighters and effects together
+  ctx.save()
+  ctx.translate(shake.x, shake.y)
 
   drawStage()
 
@@ -840,6 +1028,12 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
   drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
 
+  drawProjectiles(projectiles)
   drawSparks(sparkParticles)
+
+  ctx.restore()
+
+  // HUD and announcements stay steady on top of the shaken stage
   drawHUD(fighter1, fighter2, roundTime, displayState, wins)
+  if (banner) drawBanner(banner)
 }

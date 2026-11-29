@@ -1,4 +1,7 @@
-import { STAGE_W, STAGE_H, FLOOR_Y, GRAVITY, MAX_HEALTH, WINS_NEEDED } from './config.js'
+import {
+  STAGE_W, FLOOR_Y, GRAVITY, MAX_HEALTH,
+  METER_MAX, SPECIAL_COST, DASH_SPEED, DASH_TIME, DASH_COOLDOWN
+} from './config.js'
 
 // Fighter states
 export const FIGHTER_STATE = {
@@ -9,6 +12,9 @@ export const FIGHTER_STATE = {
   ATTACK_HEAVY: 'attack_heavy',
   BLOCK: 'block',
   HITSTUN: 'hitstun',
+  DASH: 'dash',
+  SPECIAL: 'special_cast',
+  VICTORY: 'victory',
   KO: 'ko'
 }
 
@@ -24,6 +30,8 @@ export const FIGHTER_DATA = {
     heavyStartup: 18,
     lightRecovery: 8,
     heavyRecovery: 22,
+    specialStartup: 12,
+    specialRecovery: 20,
     walkSpeed: 120,
     jumpHeight: 150,
     gravity: GRAVITY,
@@ -40,6 +48,8 @@ export const FIGHTER_DATA = {
     heavyStartup: 15,
     lightRecovery: 5,
     heavyRecovery: 16,
+    specialStartup: 10,
+    specialRecovery: 18,
     walkSpeed: 150,
     jumpHeight: 180,
     gravity: GRAVITY,
@@ -72,6 +82,14 @@ export function createFighter(type, playerIndex, startX) {
     hasHit: false,
     attackActive: false,
     knockback: 0,
+    // special meter (0-100) and dash state
+    meter: 0,
+    specialFired: false,
+    projectileActive: false,
+    justDashed: false,
+    dashTimer: 0,
+    dashCooldown: 0,
+    dashDir: 1,
     // hit box dimensions
     hitBox: { x: 0, y: 0, w: 40, h: 60 },
     // attack box dimensions (extends from center based on facing)
@@ -83,6 +101,9 @@ export function createFighter(type, playerIndex, startX) {
 // Update fighter position and state
 export function updateFighter(fighter, input, delta) {
   const data = FIGHTER_DATA[fighter.type]
+
+  // Dash cooldown ticks down even while recovering from other actions
+  if (fighter.dashCooldown > 0) fighter.dashCooldown = Math.max(0, fighter.dashCooldown - delta)
 
   // Hitstop freeze (timers are milliseconds; delta is seconds)
   if (fighter.hitstopTimer > 0 && fighter.state !== FIGHTER_STATE.KO) {
@@ -106,7 +127,33 @@ export function updateFighter(fighter, input, delta) {
   }
 
   const grounded = fighter.y >= data.floorY
-  const busy = fighter.state === FIGHTER_STATE.ATTACK_LIGHT || fighter.state === FIGHTER_STATE.ATTACK_HEAVY || fighter.state === FIGHTER_STATE.HITSTUN
+  const busy = fighter.state === FIGHTER_STATE.ATTACK_LIGHT || fighter.state === FIGHTER_STATE.ATTACK_HEAVY || fighter.state === FIGHTER_STATE.HITSTUN || fighter.state === FIGHTER_STATE.SPECIAL
+
+  // --- Dash: a double-tapped direction bursts forward on the ground ---
+  if (!busy && grounded && fighter.dashCooldown <= 0) {
+    const dir = input.moveLeft.doubleTap ? -1 : input.moveRight.doubleTap ? 1 : 0
+    if (dir !== 0) {
+      fighter.state = FIGHTER_STATE.DASH
+      fighter.dashDir = dir
+      fighter.dashTimer = DASH_TIME
+      fighter.dashCooldown = DASH_COOLDOWN
+      fighter.vx = dir * DASH_SPEED
+      fighter.isBlocking = false
+      fighter.justDashed = true
+    }
+  }
+  if (fighter.state === FIGHTER_STATE.DASH) {
+    // Move no further than the dash has left, so the burst covers DASH_DISTANCE
+    const step = Math.min(delta, fighter.dashTimer)
+    fighter.x += fighter.dashDir * DASH_SPEED * step
+    fighter.dashTimer -= delta
+    fighter.x = Math.max(20, Math.min(STAGE_W - 20, fighter.x))
+    if (fighter.dashTimer <= 0) {
+      fighter.state = FIGHTER_STATE.IDLE
+      fighter.vx = 0
+    }
+    return fighter
+  }
 
   // Block is held, not pressed
   if (!busy && grounded) {
@@ -167,6 +214,26 @@ export function updateFighter(fighter, input, delta) {
     fighter.vx = 0
   }
 
+  // Special: costs half the meter and casts the projectile (one orb at a time)
+  if (input.special.justPressed && canAct(fighter) && fighter.meter >= SPECIAL_COST && !fighter.projectileActive) {
+    fighter.meter -= SPECIAL_COST
+    fighter.state = FIGHTER_STATE.SPECIAL
+    fighter.attackFrame = 0
+    fighter.specialFired = false
+    fighter.vx = 0
+    fighter.isBlocking = false
+  }
+
+  // Cast progression: startup, muzzle frame, recovery
+  if (fighter.state === FIGHTER_STATE.SPECIAL) {
+    fighter.attackFrame++
+    if (fighter.attackFrame === data.specialStartup) fighter.specialFired = true
+    if (fighter.attackFrame >= data.specialStartup + data.specialRecovery) {
+      fighter.state = FIGHTER_STATE.IDLE
+      fighter.attackFrame = 0
+    }
+  }
+
   // Attack progression: startup, 8 active frames, recovery, back to idle
   if (fighter.state === FIGHTER_STATE.ATTACK_LIGHT || fighter.state === FIGHTER_STATE.ATTACK_HEAVY) {
     fighter.attackFrame++
@@ -189,6 +256,11 @@ export function updateFighter(fighter, input, delta) {
 // Check if fighter can act
 export function canAct(fighter) {
   return fighter.state === FIGHTER_STATE.IDLE || fighter.state === FIGHTER_STATE.WALK
+}
+
+// Add meter, clamped to the maximum
+export function addMeter(fighter, amount) {
+  fighter.meter = Math.max(0, Math.min(METER_MAX, fighter.meter + amount))
 }
 
 // Get opponent reach based on fighter type and facing

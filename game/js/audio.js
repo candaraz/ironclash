@@ -22,6 +22,7 @@ export function initAudio() {
 }
 
 function resumeAudioContext() {
+  if (!audioContext) return
   if (audioContext.state === 'suspended') {
     audioContext.resume().then(() => {
       isMuted = false
@@ -119,6 +120,18 @@ export function playKOSound() {
   playOscillator('sine', 120, 0.4, 0.2, 'percussive')
   // Octave
   playOscillator('sine', 160, 0.3, 0.15, 'percussive')
+}
+
+export function playDashSound() {
+  // Quick air whoosh
+  playNoise(0.12, 0.16)
+  playOscillator('triangle', 240, 0.09, 0.1, 'decay')
+}
+
+export function playFireballSound() {
+  // Charged orb launch: swept high tone over a low body
+  playOscillator('sawtooth', 430, 0.26, 0.1, 'decay')
+  playOscillator('sine', 130, 0.3, 0.16, 'decay')
 }
 
 export function playClickSound() {

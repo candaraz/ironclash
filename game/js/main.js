@@ -1,8 +1,8 @@
-import { initInput, initAudio, enableAudioOnInteraction, getPlayerState } from './input.js'
-import { createFighter, updateFighter, canAct, resetBlocks } from './fighters.js'
-import { resolveAttack, HitSpark } from './combat.js'
+import { initInput, getPlayerState } from './input.js'
+import { createFighter, updateFighter, canAct } from './fighters.js'
+import { resolveAttack, HitSpark, resetBlocks } from './combat.js'
 import { initRender, render } from './render.js'
-import { initAudio as initAudioObj, playHitSound, playBlockSound, playKOSound, playClickSound, playRoundStartSound } from './audio.js'
+import { initAudio as initAudioObj, enableAudioOnInteraction, playHitSound, playBlockSound, playKOSound, playClickSound, playRoundStartSound } from './audio.js'
 import { STAGE_W, STAGE_H, FLOOR_Y, GRAVITY, ROUND_SECONDS, WINS_NEEDED } from './config.js'
 
 // Game states

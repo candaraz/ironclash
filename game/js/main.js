@@ -228,7 +228,7 @@ function gameLoop(timestamp) {
   update(delta)
   
   // Render
-  render(fighter1, fighter2, roundTime, roundState, sparkParticles)
+  render(fighter1, fighter2, roundTime, gameState === GAME_STATE.FIGHTING ? 'fighting' : gameState, sparkParticles, { p1: matchWinsP1, p2: matchWinsP2 })
   
     // State machine transitions
   switch (gameState) {

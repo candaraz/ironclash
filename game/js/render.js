@@ -328,5 +328,5 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
   drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
   drawSparks(sparkParticles)
-  drawHUD(fighter1, fighter2, roundTime, gameState === GAME_STATE.FIGHTING ? 'fighting' : gameState, { p1: matchWinsP1, p2: matchWinsP2 })
+  drawHUD(fighter1, fighter2, roundTime, displayState, wins)
 }

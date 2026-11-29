@@ -37,7 +37,8 @@ export function getPlayerState(playerIndex) {
   return INPUT.p1
 }
 
-const handleKey = (e, pressed) => {
+export function attachInput() {
+  const handleKey = (e, pressed) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const set = (slot) => {
       slot.justPressed = pressed && !slot.pressed && !e.repeat

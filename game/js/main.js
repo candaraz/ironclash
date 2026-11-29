@@ -241,10 +241,10 @@ function gameLoop(timestamp) {
       
     case GAME_STATE.MATCH_END:
       // Wait for rematch
-      const t1 = getPlayerState(1)
-      const t2 = getPlayerState(2)
-      if (t1.lightAttack.justPressed || t1.heavyAttack.justPressed || t1.moveLeft.justPressed || t1.moveRight.justPressed ||
-          t2.lightAttack.justPressed || t2.heavyAttack.justPressed || t2.moveLeft.justPressed || t2.moveRight.justPressed) {
+      const t3 = getPlayerState(1)
+      const t4 = getPlayerState(2)
+      if (t3.lightAttack.justPressed || t3.heavyAttack.justPressed || t3.moveLeft.justPressed || t3.moveRight.justPressed ||
+          t4.lightAttack.justPressed || t4.heavyAttack.justPressed || t4.moveLeft.justPressed || t4.moveRight.justPressed) {
         startMatch()
       }
       break

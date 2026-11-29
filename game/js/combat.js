@@ -1,4 +1,4 @@
-import { FIGHTER_STATE } from './fighters.js'
+import { FIGHTER_STATE, FIGHTER_DATA } from './fighters.js'
 
 // Hit spark particle
 export class HitSpark {
@@ -37,19 +37,20 @@ export class HitSpark {
 export function resolveAttack(attacker, defender, isHeavy) {
   const attackerData = FIGHTER_DATA[attacker.type]
   const defenderData = FIGHTER_DATA[defender.type]
+  if (attacker.hasHit) return { hit: false, damage: 0, knockback: 0 }
 
-  // Determine attack box position based on fighter position and facing
-  const attackBox = isHeavy
-    ? { ...attacker.attackBoxHeavy, x: attacker.x + (attacker.facing * 60), y: attacker.y + 10 }
-    : { ...attacker.attackBoxLight, x: attacker.x + (attacker.facing * 40), y: attacker.y + 10 }
-
-  // Check if attack box overlaps defender's body box
-  // Defender body box: centered on defender.x with some offset
+  const reach = isHeavy ? attackerData.reachHeavy : attackerData.reachLight
+  const attackBox = {
+    x: attacker.facing > 0 ? attacker.x + 20 : attacker.x - 20 - reach,
+    y: attacker.y - 100,
+    w: reach,
+    h: 50
+  }
   const defenderBox = {
-    x: defender.x - 20 * defender.facing,
-    y: defender.y,
-    w: 40,
-    h: 60
+    x: defender.x - 22,
+    y: defender.y - 130,
+    w: 44,
+    h: 130
   }
 
   // Simple AABB collision
@@ -72,14 +73,19 @@ export function resolveAttack(attacker, defender, isHeavy) {
   if (defender.isBlocking) {
     damage = 1
     knockback = 50
-    defender.isBlocking = false // block uses up the block state
-    // Push defender back slightly
-    defender.knockback = -defender.facing * knockback * 0.8
+    defender.health = Math.max(0, defender.health - damage)
+    defender.state = FIGHTER_STATE.HITSTUN
+    defender.hitstopTimer = 90
+    attacker.hitstopTimer = 40
+    const blockDir = defender.x > attacker.x ? 1 : -1
+    defender.knockback = blockDir * knockback
+    attacker.hasHit = true
     return { hit: true, damage, knockback, blocked: true }
   }
 
   // Regular hit - reduce health
   defender.health = Math.max(0, defender.health - damage)
+  defender.state = FIGHTER_STATE.HITSTUN
 
   // Apply knockback based on direction faced
   // Determine knockback direction: opposite to attacker's facing if hit from front
@@ -90,6 +96,7 @@ export function resolveAttack(attacker, defender, isHeavy) {
   const hitstopDuration = isHeavy ? 120 : 70 // ms
   attacker.hitstopTimer = hitstopDuration
   defender.hitstopTimer = hitstopDuration
+  attacker.hasHit = true
 
   return { hit: true, damage, knockback, blocked: false }
 }

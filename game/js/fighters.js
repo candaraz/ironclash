@@ -13,7 +13,7 @@ export const FIGHTER_STATE = {
 }
 
 // Fighter data: reach, damage, recovery, etc.
-const FIGHTER_DATA = {
+export const FIGHTER_DATA = {
   BRUNO: {
     color: 'orange',
     reachLight: 100,
@@ -69,6 +69,8 @@ export function createFighter(type, playerIndex, startX) {
     hitstopTimer: 0,
     isBlocking: false,
     isHit: false,
+    hasHit: false,
+    attackActive: false,
     knockback: 0,
     // hit box dimensions
     hitBox: { x: 0, y: 0, w: 40, h: 60 },
@@ -80,110 +82,105 @@ export function createFighter(type, playerIndex, startX) {
 
 // Update fighter position and state
 export function updateFighter(fighter, input, delta) {
-  if (fighter.state === FIGHTER_STATE.KO || fighter.state === FIGHTER_STATE.HITSTUN) {
-    // Apply knockback during hitstun
-    if (fighter.knockback !== 0) {
+  const data = FIGHTER_DATA[fighter.type]
+
+  // Hitstop freeze (timers are milliseconds; delta is seconds)
+  if (fighter.hitstopTimer > 0 && fighter.state !== FIGHTER_STATE.KO) {
+    fighter.hitstopTimer -= delta * 1000
+    if (fighter.state === FIGHTER_STATE.HITSTUN) {
       fighter.x += fighter.knockback * delta
-      fighter.knockback *= 0.9  // dampen
+      fighter.knockback *= 0.9
+      fighter.x = Math.max(20, Math.min(STAGE_W - 20, fighter.x))
     }
-    fighter.hitstopTimer -= delta
-    if (fighter.hitstopTimer <= 0) {
-      if (fighter.state === FIGHTER_STATE.KO) {
-        // Stay KO
-        fighter.x = Math.max(0, Math.min(STAGE_W - 50, fighter.x))
-        return fighter
-      }
-      // Exit hitstun to idle or block
-      if (fighter.isBlocking) {
-        fighter.state = FIGHTER_STATE.BLOCK
-      } else {
-        fighter.state = FIGHTER_STATE.IDLE
-      }
+    if (fighter.hitstopTimer <= 0 && fighter.state === FIGHTER_STATE.HITSTUN) {
+      fighter.state = fighter.isBlocking ? FIGHTER_STATE.BLOCK : FIGHTER_STATE.IDLE
     }
     return fighter
   }
 
-  // Movement
-  if (fighter.state !== FIGHTER_STATE.ATTACK_LIGHT && fighter.state !== FIGHTER_STATE.ATTACK_HEAVY && fighter.state !== FIGHTER_STATE.BLOCK) {
-    if (input.moveLeft.pressed && input.moveLeft.justPressed) {
-      fighter.vx = -fighter.walkSpeed
-      fighter.facing = -1
-      fighter.state = FIGHTER_STATE.WALK
-    } else if (input.moveRight.pressed && input.moveRight.justPressed) {
-      fighter.vx = fighter.walkSpeed
-      fighter.facing = 1
-      fighter.state = FIGHTER_STATE.WALK
-    } else if (!input.moveLeft.pressed && !input.moveRight.pressed) {
+  if (fighter.state === FIGHTER_STATE.KO) {
+    fighter.x += fighter.knockback * delta
+    fighter.knockback *= 0.9
+    fighter.x = Math.max(20, Math.min(STAGE_W - 20, fighter.x))
+    return fighter
+  }
+
+  const grounded = fighter.y >= data.floorY
+  const busy = fighter.state === FIGHTER_STATE.ATTACK_LIGHT || fighter.state === FIGHTER_STATE.ATTACK_HEAVY || fighter.state === FIGHTER_STATE.HITSTUN
+
+  // Block is held, not pressed
+  if (!busy && grounded) {
+    if (input.block.pressed) {
+      fighter.state = FIGHTER_STATE.BLOCK
+      fighter.isBlocking = true
       fighter.vx = 0
-      if (fighter.state === FIGHTER_STATE.WALK) {
-        fighter.state = FIGHTER_STATE.IDLE
-      }
+    } else if (fighter.state === FIGHTER_STATE.BLOCK) {
+      fighter.state = FIGHTER_STATE.IDLE
+      fighter.isBlocking = false
+    }
+  }
+  if (fighter.state !== FIGHTER_STATE.BLOCK) fighter.isBlocking = false
+
+  // Walking uses held keys
+  if (!busy && fighter.state !== FIGHTER_STATE.BLOCK && grounded) {
+    if (input.moveLeft.pressed) {
+      fighter.vx = -data.walkSpeed
+      fighter.state = FIGHTER_STATE.WALK
+    } else if (input.moveRight.pressed) {
+      fighter.vx = data.walkSpeed
+      fighter.state = FIGHTER_STATE.WALK
+    } else {
+      fighter.vx = 0
+      if (fighter.state === FIGHTER_STATE.WALK) fighter.state = FIGHTER_STATE.IDLE
     }
     fighter.x += fighter.vx * delta
   }
 
-  // Keep fighters on stage
-  fighter.x = Math.max(20, Math.min(STAGE_W - 20, fighter.x))
+  // Jump
+  if (!busy && fighter.state !== FIGHTER_STATE.BLOCK && grounded && input.jump.justPressed) {
+    fighter.vy = -Math.sqrt(2 * data.gravity * data.jumpHeight)
+    fighter.state = FIGHTER_STATE.JUMP
+  }
 
   // Gravity and floor
-  if (fighter.state !== FIGHTER_STATE.JUMP || fighter.y < fighter.floorY) {
-    fighter.vy += fighter.gravity * delta
-  }
+  fighter.vy += data.gravity * delta
   fighter.y += fighter.vy * delta
-
-  if (fighter.y >= fighter.floorY) {
-    fighter.y = fighter.floorY
+  if (fighter.y >= data.floorY) {
+    fighter.y = data.floorY
     fighter.vy = 0
-    if (fighter.state === FIGHTER_STATE.JUMP) {
-      fighter.state = FIGHTER_STATE.IDLE
-    }
+    if (fighter.state === FIGHTER_STATE.JUMP) fighter.state = FIGHTER_STATE.IDLE
   }
 
-  // Input handling for attacks
-  const now = performance.now()
+  fighter.x = Math.max(20, Math.min(STAGE_W - 20, fighter.x))
 
-  // Player light attack
-  if (input.lightAttack.justPressed && fighter.state === FIGHTER_STATE.IDLE) {
+  // Attacks start from idle or walk
+  if (input.lightAttack.justPressed && canAct(fighter)) {
     fighter.state = FIGHTER_STATE.ATTACK_LIGHT
     fighter.attackFrame = 0
-    fighter.attackTimer = data.lightStartup
-    fighter.vy = 0 // stop gravity during attack
-    fighter.vx = 0 // stop movement during attack
+    fighter.hasHit = false
+    fighter.vx = 0
   }
-
-  // Player heavy attack
-  if (input.heavyAttack.justPressed && fighter.state === FIGHTER_STATE.IDLE) {
+  if (input.heavyAttack.justPressed && canAct(fighter)) {
     fighter.state = FIGHTER_STATE.ATTACK_HEAVY
     fighter.attackFrame = 0
-    fighter.attackTimer = data.heavyStartup
-    fighter.vy = 0
+    fighter.hasHit = false
     fighter.vx = 0
   }
 
-  // Attack frame advancement
+  // Attack progression: startup, 8 active frames, recovery, back to idle
   if (fighter.state === FIGHTER_STATE.ATTACK_LIGHT || fighter.state === FIGHTER_STATE.ATTACK_HEAVY) {
-    fighter.attackTimer -= delta
     fighter.attackFrame++
-
-    // Attack active frames
-    const data = FIGHTER_DATA[fighter.type]
     const isHeavy = fighter.state === FIGHTER_STATE.ATTACK_HEAVY
-    const reach = isHeavy ? data.reachHeavy : data.reachLight
-    const damage = isHeavy ? data.heavyDamage : data.lightDamage
     const startup = isHeavy ? data.heavyStartup : data.lightStartup
     const recovery = isHeavy ? data.heavyRecovery : data.lightRecovery
-
-    // When attack is active (after startup, before recovery)
-    if (fighter.attackFrame >= startup && fighter.attackFrame < startup + 8) {
-      // Attack is active - check collision in combat.js
-    }
-
-    // Recovery
-    if (fighter.attackFrame >= startup + 8) {
+    fighter.attackActive = fighter.attackFrame >= startup && fighter.attackFrame < startup + 8
+    if (fighter.attackFrame >= startup + 8 + recovery) {
       fighter.state = FIGHTER_STATE.IDLE
-      fighter.attackTimer = 0
       fighter.attackFrame = 0
+      fighter.attackActive = false
     }
+  } else {
+    fighter.attackActive = false
   }
 
   return fighter

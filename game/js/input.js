@@ -37,7 +37,12 @@ export function getPlayerState(playerIndex) {
   return INPUT.p1
 }
 
+let inputAttached = false
+
 export function attachInput() {
+  if (inputAttached) return
+  inputAttached = true
+
   const handleKey = (e, pressed) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
     const set = (slot) => {

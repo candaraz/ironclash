@@ -101,115 +101,88 @@ function startMatch() {
 
 // Update game logic per fixed timestep
 function update(delta) {
-  accumulatedTime += delta
+  // Only simulate while fighting
+  if (gameState === GAME_STATE.FIGHTING) {
+    accumulatedTime += delta
 
-  // Only simulate while the match is fighting
-  if (gameState !== GAME_STATE.FIGHTING) {
-    accumulatedTime = 0
-  }
+    // Process fixed-step updates
+    while (accumulatedTime >= fixedDelta) {
+      const p1State = getPlayerState(1)
+      const p2State = getPlayerState(2)
 
-  // Process fixed-step updates
-  while (accumulatedTime >= fixedDelta) {
-    // Handle input per player
-    const p1State = getPlayerState(1)
-    const p2State = getPlayerState(2)
+      // Fighters always face each other
+      fighter1.facing = fighter2.x >= fighter1.x ? 1 : -1
+      fighter2.facing = fighter1.x >= fighter2.x ? 1 : -1
 
-    // Update fighters' facing
-    fighter1.facing = fighter2.x >= fighter1.x ? 1 : -1
-    fighter2.facing = fighter1.x >= fighter2.x ? 1 : -1
+      // Update fighters
+      updateFighter(fighter1, p1State, fixedDelta / 1000)
+      updateFighter(fighter2, p2State, fixedDelta / 1000)
 
-    // Check for attacks hitting (only when attack is active)
-    const p1Active = fighter1.state === 'attack_light' || fighter1.state === 'attack_heavy' && fighter1.attackActive
-    const p2Active = fighter2.state === 'attack_light' || fighter2.state === 'attack_heavy' && fighter2.attackActive
-
-    if (fighter1.state === 'attack_light' || (fighter1.state === 'attack_light' && fighter1.attackActive)) {
-      const isHeavy = fighter1.state === 'attack_heavy'
-      const result = resolveAttack(fighter1, fighter2, isHeavy,
-        fighter1.attackActive
-      )
-
-      if (result.hit) {
-        // Create hit sparks
-        const hitX = fighter2.x
-        const hitY = fighter2.y - 90
-        sparkParticles.push(new HitSpark(hitX, hitY, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
-
-        // Play hit sound if not blocked
-        if (!result.blocked) {
-          playHitSound()
-        } else {
-          playBlockSound()
+      // Resolve attacks during their active frames
+      if ((fighter1.state === 'attack_light' || fighter1.state === 'attack_heavy') && fighter1.attackActive) {
+        const result = resolveAttack(fighter1, fighter2, fighter1.state === 'attack_heavy')
+        if (result.hit) {
+          sparkParticles.push(new HitSpark(fighter2.x, fighter2.y - 90, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
+          if (!result.blocked) { playHitSound() } else { playBlockSound() }
         }
       }
-    }
-
-    if (fighter2.state === 'attack_light' || (fighter2.state === 'attack_light' && fighter2.attackActive)) {
-      const isHeavy = fighter2.state === 'attack_heavy'
-      const result = resolveAttack(fighter2, fighter1, isHeavy,
-        fighter2.attackActive
-      )
-
-      if (result.hit) {
-        const hitX = fighter1.x
-        const hitY = fighter1.y - 90
-        sparkParticles.push(new HitSpark(hitX, hitY, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
-
-        if (!result.blocked) {
-          playHitSound()
-        } else {
-          playBlockSound()
+      if ((fighter2.state === 'attack_light' || fighter2.state === 'attack_heavy') && fighter2.attackActive) {
+        const result = resolveAttack(fighter2, fighter1, fighter2.state === 'attack_heavy')
+        if (result.hit) {
+          sparkParticles.push(new HitSpark(fighter1.x, fighter1.y - 90, '#ffeecc', { vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 }))
+          if (!result.blocked) { playHitSound() } else { playBlockSound() }
         }
       }
-    }
 
-    // Count down round timer (only when fighting)
-    if (roundState === ROUND_STATE.FIGHTING) {
+      // Round timer
       roundTime -= fixedDelta / 1000
       if (roundTime <= 0) {
         roundTime = 0
-        // Time out - determine winner by health
-        if (fighter1.health > fighter2.health) {
-          // Bruno wins by time
-          matchWinsP1++
-        } else if (fighter2.health > fighter1.health) {
-          // Vektor wins by time
-          matchWinsP2++
-        } else {
-          // Tie health - nobody wins
-        }
+        if (fighter1.health > fighter2.health) matchWinsP1++
+        else if (fighter2.health > fighter1.health) matchWinsP2++
         roundState = ROUND_STATE.END
         gameState = GAME_STATE.ROUND_END
+        setTimeout(() => {
+          if (matchWinsP1 >= WINS_NEEDED || matchWinsP2 >= WINS_NEEDED) {
+            gameState = GAME_STATE.MATCH_END
+          } else {
+            startRound()
+          }
+        }, 2000)
       }
-    }
 
-    // Check for KO
-    if (fighter1.health <= 0 && fighter1.state !== 'ko') {
-      fighter1.state = 'ko'
-      playKOSound()
-      gameState = GAME_STATE.ROUND_END
-      setTimeout(() => {
-        if (matchWinsP2 < WINS_NEEDED && matchWinsP1 < WINS_NEEDED) {
-          startRound()
-        } else {
-          gameState = GAME_STATE.MATCH_END
-        }
-      }, 2000) // Show KO for 2 seconds
-    }
+      // KO checks
+      if (fighter1.health <= 0 && fighter1.state !== 'ko') {
+        fighter1.state = 'ko'
+        playKOSound()
+        gameState = GAME_STATE.ROUND_END
+        setTimeout(() => {
+          matchWinsP2++
+          if (matchWinsP2 >= WINS_NEEDED) {
+            gameState = GAME_STATE.MATCH_END
+          } else {
+            startRound()
+          }
+        }, 2000)
+      }
+      if (fighter2.health <= 0 && fighter2.state !== 'ko') {
+        fighter2.state = 'ko'
+        playKOSound()
+        gameState = GAME_STATE.ROUND_END
+        setTimeout(() => {
+          matchWinsP1++
+          if (matchWinsP1 >= WINS_NEEDED) {
+            gameState = GAME_STATE.MATCH_END
+          } else {
+            startRound()
+          }
+        }, 2000)
+      }
 
-    if (fighter2.health <= 0 && fighter2.state !== 'ko') {
-      fighter2.state = 'ko'
-      playKOSound()
-      gameState = GAME_STATE.ROUND_END
-      setTimeout(() => {
-        if (matchWinsP1 < WINS_NEEDED && matchWinsP2 < WINS_NEEDED) {
-          startRound()
-        } else {
-          gameState = GAME_STATE.MATCH_END
-        }
-      }, 2000)
+      accumulatedTime -= fixedDelta
     }
-
-    accumulatedTime -= fixedDelta
+  } else {
+    accumulatedTime = 0
   }
 
   // Update spark particles

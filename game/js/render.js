@@ -32,7 +32,8 @@ const COLORS = {
 }
 
 // Scale factor to make fighters life-sized on the 720px stage
-// Original body height was ~143px from foot to head; scaling 1.5x gives ~215px
+// Original body height was ~143px from foot to head; scaling 1.5x gives ~215px. Hip sits at 53*SCALE ≈ 80px from feet.
+// Proportions (pixels): feet at 620; legs 80 tall → hip at ~540; torso 540→460; head circle r=17 at ~440
 const SCALE = 1.5
 
 // Initialize render with canvas context
@@ -238,385 +239,155 @@ function drawStage() {
   }
 }
 
-// Compute pose-based joint positions for an articulated fighter
-// Returns an object with positions for all body parts relative to fighter center
-function computePose(fighter, isBruno, facing) {
+// ---------------------------------------------------------------------------
+// Fighter geometry. Every screen (title and fight) uses this ONE drawing path.
+//
+// Fighter coordinates are local stage pixels with the origin at the fighter's
+// feet (the ground contact point) and +y pointing down, so the body extends up
+// into negative y. Anchoring from the feet upward keeps every joint inside a
+// fixed envelope whatever the pose does:
+//
+//   feet ............     0   (FLOOR_Y = 620 when grounded)
+//   hip / pelvis ....   -80   (540)
+//   shoulders .......  -160   (460)
+//   head centre .....  -180   (440)  radius 17 -> total height about 197 px
+// ---------------------------------------------------------------------------
+const BODY = {
+  hipY: -80,        // pelvis height above the feet (legs are 80 px tall)
+  shoulderY: -160,  // top of torso, 80 px above the hip
+  headY: -180,      // head centre, 20 px above the shoulders
+  headR: 17,
+  torsoHeight: 80
+}
+
+// Per-fighter build. Same total height for both; BRUNO is wide and thick,
+// VEKTOR is narrow with longer, thinner limbs.
+function buildProportions(isBruno) {
+  return isBruno
+    ? { torsoW: 64, stance: 11, lineW: 9, fistR: 9, footW: 20 }
+    : { torsoW: 44, stance: 8, lineW: 7, fistR: 7, footW: 16 }
+}
+
+// Compute the joint positions for a pose, in feet-anchored local pixels.
+// Local +x is the facing direction; ctx.scale(facing, 1) mirrors it in drawFighter.
+// side: -1 for the back arm/leg (local -x), +1 for the lead arm/leg (local +x)
+function computePose(fighter, isBruno) {
+  const p = buildProportions(isBruno)
   const state = fighter.state
-  const healthPercent = fighter.health / fighter.maxHealth
+  const hipY = BODY.hipY
+  const shoulderY = BODY.shoulderY
+  const shoulderX = p.torsoW / 2 - 8
 
-  // Fighter-specific segment lengths (will be scaled)
-  const legSegments = isBruno
-    ? { thigh: 20 * SCALE, shin: 20 * SCALE, foot: 15 * SCALE }
-    : { thigh: 28 * SCALE, shin: 28 * SCALE, foot: 20 * SCALE }
+  const leg = (side, kneeDX, ankleDX, ankleY) => ({
+    hip: { x: side * p.stance, y: hipY },
+    knee: { x: side * p.stance + kneeDX, y: (hipY + ankleY) / 2 },
+    ankle: { x: side * p.stance + ankleDX, y: ankleY },
+    // the sole sits 10 px below the ankle, so ankleY = -10 puts it on the ground
+    foot: { x: side * p.stance + ankleDX + side * 4, y: ankleY + 10 }
+  })
 
-  const armSegments = isBruno
-    ? { upperarm: 18 * SCALE, forearm: 18 * SCALE, fist: 10 * SCALE }
-    : { upperarm: 26 * SCALE, forearm: 26 * SCALE, fist: 14 * SCALE }
+  const arm = (side, elbowDX, elbowDY, wristDX, wristDY) => ({
+    shoulder: { x: side * shoulderX, y: shoulderY + 8 },
+    elbow: { x: elbowDX, y: elbowDY },
+    wrist: { x: wristDX, y: wristDY },
+    fist: { x: wristDX, y: wristDY }
+  })
 
-  // Hip and shoulder anchor points relative to fighter center (before scale adjustment)
-  // hipY is the y-coordinate of the hips relative to the fighter's center
-  const hipY = 52 * SCALE
-  const shoulderY = hipY - (isBruno ? 84 * SCALE : 96 * SCALE) // torso height
-  const torsoWidth = isBruno ? 64 * SCALE : 44 * SCALE
+  let headDX = 0
+  let headDY = 0
+  let leftArm, rightArm, leftLeg, rightLeg
 
-  // Base positions (before facing scale adjustment)
-  const base = {
-    hip: { x: 0, y: hipY },
-    shoulder: { x: 0, y: shoulderY },
-    torsoWidth: torsoWidth,
-    legSegments,
-    armSegments
-  }
+  switch (state) {
+    case 'jump':
+      // legs tucked up under the body
+      leftLeg = leg(-1, -12, -8, -34)
+      rightLeg = leg(1, 8, 12, -30)
+      leftArm = arm(-1, -22, shoulderY + 40, -18, shoulderY + 66)
+      rightArm = arm(1, 22, shoulderY + 36, 18, shoulderY + 62)
+      break
 
-  // Initialize all positions to neutral/idle
-  let leftArm = { shoulder: { ...base.shoulder }, elbow: { x: 0, y: 0 }, wrist: { x: 0, y: 0 }, fist: { x: 0, y: 0 } }
-  let rightArm = { shoulder: { ...base.shoulder }, elbow: { x: 0, y: 0 }, wrist: { x: 0, y: 0 }, fist: { x: 0, y: 0 } }
-  let leftLeg = { hip: { ...base.hip }, knee: { x: 0, y: 0 }, ankle: { x: 0, y: 0 }, foot: { x: 0, y: 0 } }
-  let rightLeg = { hip: { ...base.hip }, knee: { x: 0, y: 0 }, ankle: { x: 0, y: 0 }, foot: { x: 0, y: 0 } }
-  let head = { x: 0, y: shoulderY - 14 * SCALE }
+    case 'attack_light':
+      // straight jab with the lead arm at shoulder height
+      leftLeg = leg(-1, -10, -12, -10)
+      rightLeg = leg(1, 10, 12, -10)
+      leftArm = arm(-1, -20, shoulderY + 44, -14, shoulderY + 16)   // guard
+      rightArm = arm(1, 34, shoulderY + 12, 82, shoulderY + 10)     // jab
+      break
 
-  // --- Determine which arm/leg is "lead" based on facing ---
-  // If facing right (1), left arm/leg is "lead"; if facing left (-1), right arm/leg is "lead"
-  const leadArmIdx = facing === 1 ? 0 : 1 // 0=left, 1=right
-  const trailArmIdx = 1 - leadArmIdx
-  const leadLegIdx = facing === 1 ? 0 : 1
-  const trailLegIdx = 1 - leadLegIdx
+    case 'attack_heavy':
+      // committed overhead swing with the rear arm
+      leftLeg = leg(-1, -14, -18, -10)
+      rightLeg = leg(1, 14, 16, -10)
+      leftArm = arm(-1, -20, shoulderY + 44, -14, shoulderY + 16)
+      rightArm = arm(1, 10, shoulderY - 26, 60, shoulderY - 6)
+      headDX = 4
+      headDY = 2
+      break
 
-  // --- Compute pose based on state ---
-  if (state === 'ko') {
-    // KO: lying flat on ground, limbs sprawled
-    head = { x: 0, y: 80 * SCALE } // far from camera, lying down
-    const sprawlOffset = 30 * SCALE
-    leftArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: -sprawlOffset, y: -10 * SCALE },
-      wrist: { x: -sprawlOffset - 20 * SCALE, y: 10 * SCALE },
-      fist: { x: -sprawlOffset - 30 * SCALE, y: 0 }
-    }
-    rightArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: sprawlOffset, y: -10 * SCALE },
-      wrist: { x: sprawlOffset + 20 * SCALE, y: 10 * SCALE },
-      fist: { x: sprawlOffset + 30 * SCALE, y: 0 }
-    }
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: -sprawlOffset, y: hipY + 20 * SCALE },
-      ankle: { x: -sprawlOffset - 15 * SCALE, y: hipY + 50 * SCALE },
-      foot: { x: -sprawlOffset - 25 * SCALE, y: hipY + 60 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: sprawlOffset, y: hipY + 20 * SCALE },
-      ankle: { x: sprawlOffset + 15 * SCALE, y: hipY + 50 * SCALE },
-      foot: { x: sprawlOffset + 25 * SCALE, y: hipY + 60 * SCALE }
-    }
-  } else if (state === 'hurt') {
-    // Hurt: head and torso recoil back
-    head = { x: -8 * SCALE, y: shoulderY - 20 * SCALE } // recoil back/up
-    leftArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: -10 * SCALE, y: shoulderY + 10 * SCALE },
-      wrist: { x: -20 * SCALE, y: shoulderY + 30 * SCALE },
-      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE }
-    }
-    rightArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: 10 * SCALE, y: shoulderY + 10 * SCALE },
-      wrist: { x: 20 * SCALE, y: shoulderY + 30 * SCALE },
-      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE }
-    }
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: -8 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: -15 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: -20 * SCALE, y: hipY + 40 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: 8 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: 15 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: 20 * SCALE, y: hipY + 40 * SCALE }
-    }
-  } else if (state === 'jump') {
-    // Jumping: legs tucked
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-    const tuck = 25 * SCALE
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: -tuck, y: hipY + 10 * SCALE },
-      ankle: { x: -tuck, y: hipY - 10 * SCALE },
-      foot: { x: -tuck - 5 * SCALE, y: hipY - 25 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: tuck, y: hipY + 10 * SCALE },
-      ankle: { x: tuck, y: hipY - 10 * SCALE },
-      foot: { x: tuck + 5 * SCALE, y: hipY - 25 * SCALE }
-    }
-    // Arms: guard position, slightly pulled back
-    leftArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: -12 * SCALE, y: shoulderY + 20 * SCALE },
-      wrist: { x: -20 * SCALE, y: shoulderY + 35 * SCALE },
-      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE }
-    }
-    rightArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: 12 * SCALE, y: shoulderY + 20 * SCALE },
-      wrist: { x: 20 * SCALE, y: shoulderY + 35 * SCALE },
-      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE }
-    }
-  } else if (state === 'attack_light') {
-    // Light attack: fast straight jab with lead arm toward opponent
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-    const jabReach = 90 * SCALE // how far the jab extends
-    const leadArm = leadArmIdx === 0 ? leftArm : rightArm
-    const trailArm = leadArmIdx === 1 ? leftArm : rightArm
+    case 'block':
+      // crossed forearms in front of the face, braced wide stance
+      leftLeg = leg(-1, -8, -12, -10)
+      rightLeg = leg(1, 8, 12, -10)
+      leftArm = arm(-1, -18, shoulderY + 32, 4, shoulderY + 2)
+      rightArm = arm(1, 18, shoulderY + 28, -4, shoulderY - 4)
+      headDX = -2
+      headDY = 2
+      break
 
-    // Neutral trail arm (guard)
-    trailArm.shoulder = { ...base.shoulder }
-    trailArm.elbow = { x: (leadArmIdx === 0 ? -12 : 12) * SCALE, y: shoulderY + 20 * SCALE }
-    trailArm.wrist = { x: (leadArmIdx === 0 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
-    trailArm.fist = { x: (leadArmIdx === 0 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
+    case 'hurt':
+      // recoiling backwards, arms thrown out
+      leftLeg = leg(-1, -8, -12, -10)
+      rightLeg = leg(1, 8, 14, -10)
+      leftArm = arm(-1, -28, shoulderY + 20, -36, shoulderY + 36)
+      rightArm = arm(1, 22, shoulderY + 24, 32, shoulderY + 40)
+      headDX = -7
+      headDY = 4
+      break
 
-    // Lead arm extends straight toward opponent (forward direction)
-    leadArm.shoulder = { ...base.shoulder }
-    const jabX = facing === 1 ? jabReach : -jabReach
-    leadArm.elbow = { x: jabX, y: shoulderY + 20 * SCALE }
-    leadArm.wrist = { x: jabX + (facing * 8 * SCALE), y: shoulderY + 20 * SCALE }
-    leadArm.fist = { x: jabX + (facing * 16 * SCALE), y: shoulderY + 20 * SCALE }
-    // Other arm stays neutral
-    const otherArm = leadArmIdx === 0 ? rightArm : leftArm
-    otherArm.shoulder = { ...base.shoulder }
-    otherArm.elbow = { x: (facing === 1 ? -12 : 12) * SCALE, y: shoulderY + 20 * SCALE }
-    otherArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
-    otherArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
-    // Legs: wide stance, grounded
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? -12 * SCALE : 12 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? -20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? 12 * SCALE : -12 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? 20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
-    }
-  } else if (state === 'attack_heavy') {
-    // Heavy attack: big committed swing, rear arm sweeps across with torso twisting
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-    const swingAngle = Math.PI / 4 // 45 degree swing arc
-    const swingRadius = 80 * SCALE
+    case 'ko':
+      // drawFighter topples the whole body onto the floor for this state
+      leftLeg = leg(-1, -10, -16, -10)
+      rightLeg = leg(1, 10, 18, -10)
+      leftArm = arm(-1, -30, shoulderY + 52, -44, shoulderY + 64)
+      rightArm = arm(1, 26, shoulderY + 48, 40, shoulderY + 60)
+      headDX = -6
+      headDY = 6
+      break
 
-    const rearArm = leadArmIdx === 0 ? rightArm : leftArm
-    const frontArm = leadArmIdx === 0 ? leftArm : rightArm
-
-    // Front arm stays in guard position
-    frontArm.shoulder = { ...base.shoulder }
-    frontArm.elbow = { x: (facing === 1 ? -10 : 10) * SCALE, y: shoulderY + 20 * SCALE }
-    frontArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
-    frontArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
-
-    // Rear arm swings in an arc across the body
-    rearArm.shoulder = { ...base.shoulder }
-    const swingDirection = facing === 1 ? 1 : -1
-    const elbowAngle = swingDirection * swingAngle
-    const elbowX = swingRadius * Math.sin(elbowAngle) * swingDirection
-    const elbowY = swingRadius * Math.cos(elbowAngle) * 0.3 + shoulderY
-    rearArm.elbow = { x: elbowX, y: elbowY }
-
-    // Wrist extends further along the arc
-    const wristAngle = elbowAngle * 0.8
-    const wristX = (swingRadius * 0.8) * Math.sin(wristAngle) * swingDirection
-    const wristY = (swingRadius * 0.8) * Math.cos(wristAngle) * 0.3 + shoulderY
-    rearArm.wrist = { x: wristX, y: wristY }
-
-    // Fist at the end of the arc
-    const fistAngle = elbowAngle * 0.6
-    const fistX = (swingRadius * 1.2) * Math.sin(fistAngle) * swingDirection
-    const fistY = (swingRadius * 1.2) * Math.cos(fistAngle) * 0.3 + shoulderY
-    rearArm.fist = { x: fistX, y: fistY }
-
-    // Other arm stays guard
-    const otherArm = leadArmIdx === 0 ? rightArm : leftArm
-    otherArm.shoulder = { ...base.shoulder }
-    otherArm.elbow = { x: (facing === 1 ? -10 : 10) * SCALE, y: shoulderY + 20 * SCALE }
-    otherArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
-    otherArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
-
-    // Legs: wide stance, grounded through the attack
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? -15 * SCALE : 15 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? -30 * SCALE : -30 * SCALE, y: hipY + 50 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? 15 * SCALE : -15 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? 30 * SCALE : -30 * SCALE, y: hipY + 50 * SCALE }
-    }
-  } else if (state === 'block') {
-    // Blocking: both forearms raised crossed in front
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-    const blockDist = 25 * SCALE // how far in front of torso
-    const blockHeight = 50 * SCALE // how high the blocks go
-
-    // Left forearm: goes up and slightly right (in front of torso)
-    leftArm.shoulder = { ...base.shoulder }
-    leftArm.elbow = { x: -8 * SCALE, y: shoulderY + 10 * SCALE }
-    leftArm.wrist = { x: -8 * SCALE + facing * 15 * SCALE, y: shoulderY - blockHeight + 10 * SCALE }
-    leftArm.fist = { x: -15 * SCALE + facing * 20 * SCALE, y: shoulderY - blockHeight + 25 * SCALE }
-
-    // Right forearm: crosses over in front
-    rightArm.shoulder = { ...base.shoulder }
-    rightArm.elbow = { x: 8 * SCALE + facing * 5 * SCALE, y: shoulderY + 5 * SCALE }
-    rightArm.wrist = { x: 8 * SCALE + facing * 5 * SCALE + facing * 15 * SCALE, y: shoulderY - blockHeight + 5 * SCALE }
-    rightArm.fist = { x: 15 * SCALE + facing * 20 * SCALE, y: shoulderY - blockHeight + 15 * SCALE }
-
-    // Legs: wide, grounded stance
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? -10 * SCALE : 10 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? -20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: facing === 1 ? 10 * SCALE : -10 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: facing === 1 ? 20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
-    }
-  } else if (state === 'walk') {
-    // Walking: legs alternate steps, arms swing slightly
-    const walkProgress = (fighter.x % 100) / 100 // 0 to 1 per step
-    const swing = Math.sin(walkProgress * Math.PI * 2) * 0.3 // arm swing amplitude
-
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-
-    // Legs: alternate steps - compute based on progress
-    if (walkProgress < 0.5) {
-      // Left leg stepping forward
-      leftLeg = {
-        hip: { ...base.hip },
-        knee: { x: -20 * SCALE, y: hipY + 10 * SCALE },
-        ankle: { x: -30 * SCALE, y: hipY + 30 * SCALE },
-        foot: { x: -35 * SCALE, y: hipY + 50 * SCALE }
-      }
-      rightLeg = {
-        hip: { ...base.hip },
-        knee: { x: 10 * SCALE, y: hipY + 30 * SCALE }, // raised/back
-        ankle: { x: 5 * SCALE, y: hipY + 50 * SCALE },
-        foot: { x: 0, y: hipY + 65 * SCALE }
-      }
-    } else {
-      // Right leg stepping forward
-      leftLeg = {
-        hip: { ...base.hip },
-        knee: { x: 10 * SCALE, y: hipY + 30 * SCALE },
-        ankle: { x: 5 * SCALE, y: hipY + 50 * SCALE },
-        foot: { x: 0, y: hipY + 65 * SCALE }
-      }
-      rightLeg = {
-        hip: { ...base.hip },
-        knee: { x: -20 * SCALE, y: hipY + 10 * SCALE },
-        ankle: { x: -30 * SCALE, y: hipY + 30 * SCALE },
-        foot: { x: -35 * SCALE, y: hipY + 50 * SCALE }
-      }
-    }
-    // Arms swing opposite to legs
-    const armSwing = facing === 1 ? -swing : swing
-    leftArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: -12 * SCALE, y: shoulderY + 20 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) },
-      wrist: { x: -20 * SCALE, y: shoulderY + 35 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) },
-      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) }
-    }
-    rightArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: 12 * SCALE, y: shoulderY + 20 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) },
-      wrist: { x: 20 * SCALE, y: shoulderY + 35 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) },
-      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) }
-    }
-  } else {
-    // Idle (default): gentle breathing bob, guard fists up
-    head = { x: 0, y: shoulderY - 14 * SCALE }
-
-    // Neutral guard arms (hands at chin level, protecting face)
-    leftArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: -8 * SCALE, y: shoulderY + 12 * SCALE },
-      wrist: { x: -15 * SCALE, y: shoulderY + 30 * SCALE },
-      fist: { x: -20 * SCALE, y: shoulderY + 38 * SCALE }
-    }
-    rightArm = {
-      shoulder: { ...base.shoulder },
-      elbow: { x: 8 * SCALE, y: shoulderY + 12 * SCALE },
-      wrist: { x: 15 * SCALE, y: shoulderY + 30 * SCALE },
-      fist: { x: 20 * SCALE, y: shoulderY + 38 * SCALE }
+    case 'walk': {
+      // alternate stride driven by where the fighter is on the stage
+      const swing = Math.sin(fighter.x / 26) * 14
+      leftLeg = leg(-1, -swing * 0.5, -swing, -10 + Math.max(0, -swing) * 0.6)
+      rightLeg = leg(1, swing * 0.5, swing, -10 + Math.max(0, swing) * 0.6)
+      leftArm = arm(-1, -14 + swing * 0.3, shoulderY + 40, -12 + swing * 0.6, shoulderY + 18)
+      rightArm = arm(1, 14 - swing * 0.3, shoulderY + 40, 12 - swing * 0.6, shoulderY + 18)
+      break
     }
 
-    // Neutral standing legs
-    leftLeg = {
-      hip: { ...base.hip },
-      knee: { x: -8 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: -12 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: -15 * SCALE, y: hipY + 45 * SCALE }
-    }
-    rightLeg = {
-      hip: { ...base.hip },
-      knee: { x: 8 * SCALE, y: hipY + 10 * SCALE },
-      ankle: { x: 12 * SCALE, y: hipY + 30 * SCALE },
-      foot: { x: 15 * SCALE, y: hipY + 45 * SCALE }
+    default: {
+      // idle: upright, fists up in guard, gentle breathing
+      const breathe = Math.sin(Date.now() / 260) * 2
+      leftLeg = leg(-1, -2, -1, -10)
+      rightLeg = leg(1, 2, 1, -10)
+      leftArm = arm(-1, -22, shoulderY + 44, -14, shoulderY + 16 - breathe)
+      rightArm = arm(1, 22, shoulderY + 44, 14, shoulderY + 16 - breathe)
+      headDY = breathe
+      break
     }
   }
-
-  // Add gentle breathing bob to head y-position for idle/walk states
-  if (state !== 'ko' && state !== 'hurt' && state !== 'jump' && state !== 'attack_light' && state !== 'attack_heavy' && state !== 'block' && state !== 'walk') {
-    // Idle breathing - small oscillation
-    const breathingOffset = Math.sin(Date.now() / 200) * 2 * SCALE
-    head.y = shoulderY - 14 * SCALE + breathingOffset
-  }
-
-  // Return pose data including scale info for floor positioning
-  // The foot's y position relative to fighter center in neutral pose:
-  // hipY + footSegment.foot = 52*SCALE + 45*SCALE = 97*SCALE
-  // The body height from foot to head: (hipY + 45*SCALE) - (shoulderY - 14*SCALE)
-  // = (52*SCALE + 45*SCALE) - (52*SCALE - 84*SCALE - 14*SCALE) ... hmm let me just compute
-  // Actually: shoulderY = hipY - torsoH, so head y = hipY - torsoH - 14*SCALE
-  // foot y (relative to center) = hipY + 45*SCALE
-  // height from foot to head = (hipY + 45*SCALE) - (hipY - torsoH - 14*SCALE) = 45*SCALE + torsoH + 14*SCALE
-  // For BRUNO: torsoH = 84*SCALE, height = 45*SCALE + 84*SCALE + 14*SCALE = 143*SCALE
-  // For VEKTOR: torsoH = 96*SCALE, height = 45*SCALE + 96*SCALE + 14*SCALE = 155*SCALE
 
   return {
-    head,
+    head: { x: headDX, y: BODY.headY + headDY },
     leftArm,
     rightArm,
     leftLeg,
     rightLeg,
-    // Torso rectangle info
-    torsoX: -torsoWidth / 2,
-    torsoY: shoulderY,
-    torsoWidth: torsoWidth,
-    torsoHeight: isBruno ? 84 * SCALE : 96 * SCALE,
-    // Hip position for shadow
+    torsoX: -p.torsoW / 2,
+    torsoY: shoulderY + headDY * 0.5,
+    torsoWidth: p.torsoW,
+    torsoHeight: BODY.torsoHeight,
     hipX: 0,
-    hipY: hipY,
-    // Which arm/leg is lead
-    leadArmIdx,
-    trailArmIdx,
-    leadLegIdx,
-    trailLegIdx,
-    // Scale for floor positioning reference
-    scale: SCALE,
-    // Original foot-relative position (without scale): 97 for both fighters
-    // Scaled foot-relative position: 97 * SCALE
-    footRelativeY: 97 * SCALE
+    hipY
   }
 }
 
@@ -652,68 +423,47 @@ function drawShadedPart(x, y, width, height, color, isBruno, lightDir) {
   ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
 }
 
-// Draw a single arm segment (upper arm -> forearm -> fist)
+// Draw a single arm (upper arm -> forearm -> fist)
 function drawArmSegment(shoulder, elbow, wrist, fist, color, isBruno) {
-  const armSegments = isBruno
-    ? { upperarm: 18 * SCALE, forearm: 18 * SCALE, fist: 10 * SCALE }
-    : { upperarm: 26 * SCALE, forearm: 26 * SCALE, fist: 14 * SCALE }
+  const p = buildProportions(isBruno)
 
-  const colorObj = {
-    r: parseInt(color.slice(1, 3), 16),
-    g: parseInt(color.slice(3, 5), 16),
-    b: parseInt(color.slice(5, 7), 16)
-  }
-
-  // Upper arm (shoulder to elbow) - draw as path
   ctx.strokeStyle = color
-  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
+  ctx.lineWidth = p.lineW
   ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
 
   ctx.beginPath()
   ctx.moveTo(shoulder.x, shoulder.y)
   ctx.lineTo(elbow.x, elbow.y)
-  ctx.stroke()
-
-  // Forearm (elbow to wrist)
-  ctx.beginPath()
-  ctx.moveTo(elbow.x, elbow.y)
   ctx.lineTo(wrist.x, wrist.y)
   ctx.stroke()
 
   // Fist (small circle at wrist position)
-  ctx.beginPath()
-  ctx.arc(wrist.x, wrist.y, isBruno ? 8 * SCALE : 6 * SCALE, 0, Math.PI * 2)
   ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.arc(wrist.x, wrist.y, p.fistR, 0, Math.PI * 2)
   ctx.fill()
 }
 
-// Draw a single leg segment (thigh -> shin -> foot)
+// Draw a single leg (thigh -> shin -> foot)
 function drawLegSegment(hip, knee, ankle, foot, color, isBruno) {
-  const legSegments = isBruno
-    ? { thigh: 20 * SCALE, shin: 20 * SCALE, foot: 15 * SCALE }
-    : { thigh: 28 * SCALE, shin: 28 * SCALE, foot: 20 * SCALE }
+  const p = buildProportions(isBruno)
 
   ctx.strokeStyle = color
-  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
+  ctx.lineWidth = p.lineW
   ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
 
-  // Thigh (hip to knee)
   ctx.beginPath()
   ctx.moveTo(hip.x, hip.y)
   ctx.lineTo(knee.x, knee.y)
-  ctx.stroke()
-
-  // Shin (knee to ankle)
-  ctx.beginPath()
-  ctx.moveTo(knee.x, knee.y)
   ctx.lineTo(ankle.x, ankle.y)
   ctx.stroke()
 
-  // Foot (small rectangle at ankle position)
+  // Foot: sole rests on the ground line (local y = 0 when the fighter stands)
+  const dir = Math.sign(foot.x - ankle.x) || 1
   ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.rect(ankle.x - (isBruno ? 8 * SCALE : 6 * SCALE), ankle.y - 5 * SCALE, isBruno ? 16 * SCALE : 12 * SCALE, 8 * SCALE)
-  ctx.fill()
+  ctx.fillRect(ankle.x - p.footW / 2 + dir * 3, foot.y - 8, p.footW, 8)
 }
 
 // Draw hit sparks - burst of short bright streaks radiating from hit point plus a small ring
@@ -928,24 +678,8 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     ctx.font = 'bold 56px sans-serif'
     ctx.fillText('IRONCLASH', STAGE_W / 2, 80)
 
-    // Both fighters large in idle poses facing each other
-    // Draw BRUNO facing right (left to right)
-    // Position fighter so feet stand on the floor at FLOOR_Y
-    ctx.save()
-    ctx.translate(STAGE_W / 4, 0)
-    ctx.scale(1, 1) // facing right by default
-    // Determine isBruno from fighter's own type, not undefined variable
-    drawFighterTitle(fighter1, fighter1.type === 'BRUNO')
-    ctx.restore()
-
-    // Draw VEKTOR facing left (right to left)
-    ctx.save()
-    ctx.translate(STAGE_W * 3 / 4, 0)
-    ctx.scale(-1, 1) // face left
-    drawFighterTitle(fighter2, fighter2.type === 'BRUNO')
-    ctx.restore()
-
-    // Controls listed below
+    // The fighters themselves are drawn by render() -> drawFighter(), so the
+    // title screen adds no second pair of bodies here.
     ctx.fillStyle = COLORS.text
     ctx.font = '16px sans-serif'
     ctx.fillText('Press F or K to fight — first to 2 rounds', STAGE_W / 2, 320)
@@ -969,124 +703,44 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   ctx.textAlign = 'left'
 }
 
-// Draw a simplified fighter for the title screen HUD
-function drawFighterTitle(fighter, isBruno) {
-  const color = isBruno ? '#d16b00' : '#0d98b6'
-  const x = 0
-  const y = 0
-
-  ctx.save()
-  ctx.translate(x, y)
-
-  // Simple head and torso for title screen
-  const torsoW = isBruno ? 50 * SCALE : 40 * SCALE
-  const torsoH = isBruno ? 70 * SCALE : 76 * SCALE
-
-  // Torso
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.rect(-torsoW / 2, 20 * SCALE, torsoW, torsoH * SCALE)
-  ctx.fill()
-
-  // Head
-  ctx.beginPath()
-  ctx.arc(0, 5 * SCALE, 11 * SCALE, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Eye
-  ctx.fillStyle = '#000000'
-  ctx.beginPath()
-  ctx.arc(2 * SCALE, 5 * SCALE, 3 * SCALE, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Simple arm indication
-  ctx.strokeStyle = color
-  ctx.lineWidth = 4 * SCALE
-  ctx.beginPath()
-  ctx.moveTo(-torsoW / 2 + 5 * SCALE, 35 * SCALE)
-  ctx.lineTo(-torsoW / 2 - 10 * SCALE, 50 * SCALE)
-  ctx.moveTo(torsoW / 2 - 5 * SCALE, 35 * SCALE)
-  ctx.lineTo(torsoW / 2 + 10 * SCALE, 50 * SCALE)
-  ctx.stroke()
-
-  // --- Draw legs extending to floor ---
-  // Compute leg length so feet land at FLOOR_Y
-  const torsoBottomY = 20 * SCALE + torsoH * SCALE  // relative to translate origin
-  const legLength = FLOOR_Y - torsoBottomY  // length from torso bottom to floor
-
-  ctx.strokeStyle = color
-  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
-  ctx.lineCap = 'round'
-
-  // Left leg
-  ctx.beginPath()
-  ctx.moveTo(-torsoW / 2, torsoBottomY)  // hip
-  ctx.lineTo(-torsoW / 2 - 5 * SCALE, torsoBottomY + legLength * 0.4)  // knee
-  ctx.lineTo(-torsoW / 2 - 8 * SCALE, torsoBottomY + legLength * 0.8)  // ankle
-  ctx.lineTo(-torsoW / 2 - 10 * SCALE, FLOOR_Y)  // foot end
-  ctx.stroke()
-
-  // Right leg
-  ctx.beginPath()
-  ctx.moveTo(torsoW / 2, torsoBottomY)  // hip
-  ctx.lineTo(torsoW / 2 + 5 * SCALE, torsoBottomY + legLength * 0.4)  // knee
-  ctx.lineTo(torsoW / 2 + 8 * SCALE, torsoBottomY + legLength * 0.8)  // ankle
-  ctx.lineTo(torsoW / 2 + 10 * SCALE, FLOOR_Y)  // foot end
-  ctx.stroke()
-
-  // Foot rectangles
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.rect(-torsoW / 2 - 8 * SCALE, FLOOR_Y - 5 * SCALE, 16 * SCALE, 8 * SCALE)
-  ctx.rect(torsoW / 2 - 8 * SCALE, FLOOR_Y - 5 * SCALE, 16 * SCALE, 8 * SCALE)
-  ctx.fill()
-
-  ctx.restore()
-}
-
-// Draw the articulated fighter
-// Fighter: the fighter object
-// color: the color to use for this fighter (BRUNO orange or VEKTOR teal)
-// isBruno: true for BRUNO, false for VEKTOR
-// yOffset: optional y-offset to shift the fighter up/down from the floor baseline
+// The ONE function that draws a fighter. Used by the fight and the title
+// screen alike. yOffset shifts the fighter off its ground contact point.
 function drawFighter(fighter, color, isBruno, yOffset = 0) {
   if (!ctx) return
+
   const x = Math.round(fighter.x)
-  const y = Math.round(fighter.y + yOffset)
-  const facing = fighter.facing
+  const groundY = Math.round(fighter.y + yOffset) // the feet rest here
+  const facing = fighter.facing || 1
   const state = fighter.state
 
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(facing, 1)
-
-  // Compute pose and joint positions
-  const pose = computePose(fighter, fighter.type === 'BRUNO', facing)
-
-  // --- Draw soft ellipse shadow on floor, scales with jump height ---
-  const jumpScale = state === 'jump' ? 1.5 : 1.0
-  const shadowAlpha = state === 'ko' ? 0.3 : 0.15
-  ctx.fillStyle = `rgba(0,0,0,${shadowAlpha})`
-  // Shadow is under the fighter's hips, scaled for jump height
+  // --- Soft shadow on the stage floor, shrinking as the fighter jumps ---
+  const lift = Math.max(0, FLOOR_Y - groundY)
+  const shadowScale = Math.max(0.45, 1 - lift / 400)
+  ctx.fillStyle = `rgba(0,0,0,${state === 'ko' ? 0.28 : 0.18})`
   ctx.beginPath()
-  ctx.ellipse(pose.hipX, FLOOR_Y - 20, 30 * jumpScale, 6 * jumpScale, 0, 0, Math.PI * 2)
+  ctx.ellipse(x, FLOOR_Y - 4, 34 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2)
   ctx.fill()
 
-  // --- Draw torso with shaded two-tone coloring ---
-  const torsoX = pose.torsoX
-  const torsoY = pose.torsoY
-  const torsoW = pose.torsoWidth
-  const torsoH = pose.torsoHeight
+  const pose = computePose(fighter, isBruno)
 
-  // Draw torso rectangle with shading
-  drawShadedPart(torsoX, torsoY, torsoW, torsoH, color, isBruno, { x: 1, y: 0.5 })
+  ctx.save()
+  ctx.translate(x, groundY)
+  if (state === 'ko') {
+    // topple the whole body onto the floor, pivoting on the feet; the lift keeps
+    // the lying body's own thickness above the floor line
+    ctx.translate(0, -30)
+    ctx.rotate(-facing * Math.PI / 2)
+  }
+  ctx.scale(facing, 1)
 
-  // --- Draw head ---
-  const headX = 0
+  // --- Torso ---
+  drawShadedPart(pose.torsoX, pose.torsoY, pose.torsoWidth, pose.torsoHeight, color, isBruno, { x: 1, y: 0.5 })
+
+  // --- Head ---
+  const headX = pose.head.x
   const headY = pose.head.y
-  const headR = 13 * SCALE
+  const headR = BODY.headR
 
-  // Head gradient for shading
   const headGradient = ctx.createLinearGradient(headX - headR, headY - headR, headX + headR, headY + headR)
   headGradient.addColorStop(0, color)
   headGradient.addColorStop(1, parseInt(color.slice(1, 3), 16) < 0x40 ? '#555555' : '#222222')
@@ -1098,37 +752,24 @@ function drawFighter(fighter, color, isBruno, yOffset = 0) {
   // Eye
   ctx.fillStyle = '#000000'
   ctx.beginPath()
-  ctx.arc(headX + 3 * SCALE, headY - 2 * SCALE, 2 * SCALE, 0, Math.PI * 2)
+  ctx.arc(headX + 6, headY - 2, 3, 0, Math.PI * 2)
   ctx.fill()
 
-  // Fighter silhouette marker (headband for BRUNO, visor stripe for VEKTOR)
-  if (fighter.type === 'BRUNO') {
+  // Silhouette marker: headband for BRUNO, split visor for VEKTOR
+  if (isBruno) {
     ctx.fillStyle = '#ffffff'
-    ctx.beginPath()
-    ctx.rect(-14 * SCALE, headY - 24 * SCALE, 28 * SCALE, 5 * SCALE)
-    ctx.fill()
+    ctx.fillRect(headX - 16, headY - 12, 32, 6)
   } else {
-    // Visor stripe - split color (left half teal, right half slightly different)
     ctx.fillStyle = '#003344'
-    ctx.beginPath()
-    ctx.rect(-7 * SCALE, headY - 22 * SCALE, 7 * SCALE, 4 * SCALE)
-    ctx.fill()
+    ctx.fillRect(headX - 16, headY - 6, 16, 5)
     ctx.fillStyle = '#005566'
-    ctx.beginPath()
-    ctx.rect(0 * SCALE, headY - 22 * SCALE, 7 * SCALE, 4 * SCALE)
-    ctx.fill()
+    ctx.fillRect(headX, headY - 6, 16, 5)
   }
 
-  // --- Draw arms ---
-  // Left arm
+  // --- Limbs ---
   drawArmSegment(pose.leftArm.shoulder, pose.leftArm.elbow, pose.leftArm.wrist, pose.leftArm.fist, color, isBruno)
-  // Right arm
   drawArmSegment(pose.rightArm.shoulder, pose.rightArm.elbow, pose.rightArm.wrist, pose.rightArm.fist, color, isBruno)
-
-  // --- Draw legs ---
-  // Left leg
   drawLegSegment(pose.leftLeg.hip, pose.leftLeg.knee, pose.leftLeg.ankle, pose.leftLeg.foot, color, isBruno)
-  // Right leg
   drawLegSegment(pose.rightLeg.hip, pose.rightLeg.knee, pose.rightLeg.ankle, pose.rightLeg.foot, color, isBruno)
 
   ctx.restore()
@@ -1144,16 +785,11 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
 
   drawStage()
 
-  // Compute correct y positions so feet stay planted on the floor line
-  // The scaled fighter has foot height of 97*SCALE relative to center
-  // We need: fighter_y + footRelativeY = FLOOR_Y
-  // So: fighter_y = FLOOR_Y - footRelativeY
-  const footRelativeY = 97 * SCALE  // scaled foot position relative to center
-  const fighter1Y = FLOOR_Y - footRelativeY
-  const fighter2Y = FLOOR_Y - footRelativeY
+  // Title screen and fight share the single drawFighter path: each fighter is
+  // drawn exactly once, at its own start position (x = 200 and x = 1080).
+  drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
+  drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
 
-  drawFighter(fighter1, color1, fighter1.type === 'BRUNO', 0)
-  drawFighter(fighter2, color2, fighter2.type === 'BRUNO', 0)
   drawSparks(sparkParticles)
   drawHUD(fighter1, fighter2, roundTime, displayState, wins)
 }

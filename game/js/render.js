@@ -116,6 +116,11 @@ function drawFighter(fighter, color, isBruno) {
   ctx.translate(x, y)
   ctx.scale(facing, 1)
 
+  ctx.fillStyle = color
+  ctx.strokeStyle = color
+  ctx.lineWidth = 5
+  ctx.lineCap = 'round'
+
   if (state === 'ko') {
     ctx.beginPath()
     ctx.rect(-48, -22, 96, 24)

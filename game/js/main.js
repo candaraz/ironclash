@@ -118,6 +118,18 @@ function update(delta) {
       updateFighter(fighter1, p1State, fixedDelta / 1000)
       updateFighter(fighter2, p2State, fixedDelta / 1000)
 
+      // Body separation: fighters cannot overlap
+      const minGap = 44
+      const dx = fighter2.x - fighter1.x
+      if (Math.abs(dx) < minGap) {
+        const push = (minGap - Math.abs(dx)) / 2
+        const dir = dx >= 0 ? 1 : -1
+        fighter1.x -= dir * push
+        fighter2.x += dir * push
+        fighter1.x = Math.max(20, Math.min(STAGE_W - 20, fighter1.x))
+        fighter2.x = Math.max(20, Math.min(STAGE_W - 20, fighter2.x))
+      }
+
       // Resolve attacks during their active frames
       if ((fighter1.state === 'attack_light' || fighter1.state === 'attack_heavy') && fighter1.attackActive) {
         const result = resolveAttack(fighter1, fighter2, fighter1.state === 'attack_heavy')

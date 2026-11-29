@@ -1,11 +1,13 @@
+import { fileURLToPath } from 'node:url'
 import { buildDossier } from './vendor/makefun-game.ts'
-import { createReadStream, createWriteStream, lstatSync, readdirSync, mkdirSync, rmSync } from 'node:fs'
+import { createReadStream, createWriteStream, lstatSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
-const outputDir = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? '')
-const gameSrc = resolve(join(__dirname, 'game'))
-const screenshotsSrc = resolve(join(__dirname, 'screenshots'))
+const here = resolve(fileURLToPath(new URL('.', import.meta.url)))
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : join(here, 'output')
+const gameSrc = join(here, 'game')
+const screenshotsSrc = join(here, 'screenshots')
 
 async function copyDir(src: string, dst: string) {
   rmSync(dst, { recursive: true, force: true })
@@ -34,4 +36,4 @@ await copyDir(gameSrc, join(outputDir, 'game'))
 await copyDir(screenshotsSrc, join(outputDir, 'screenshots'))
 
 const dossier = buildDossier(outputDir, caps)
-await createWriteStream(join(outputDir, 'dossier.json')).write(dossier)
+writeFileSync(join(outputDir, 'dossier.json'), dossier)

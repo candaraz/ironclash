@@ -204,6 +204,7 @@ function update(delta) {
     s.update(fixedDelta)
     return s.life > 0
   })
+  initInput()
 }
 
 // Main game loop
@@ -220,10 +221,10 @@ function gameLoop(timestamp) {
   switch (gameState) {
     case GAME_STATE.TITLE:
       // Wait for Start
-      if (getPlayerState(1).justPressed.f || getPlayerState(1).justPressed.K ||
-          getPlayerState(2).justPressed.f || getPlayerState(2).justPressed.K ||
-          getPlayerState(1).justPressed.moveRight || getPlayerState(1).justPressed.moveLeft ||
-          getPlayerState(2).justPressed.moveRight || getPlayerState(2).justPressed.moveLeft) {
+      const t1 = getPlayerState(1)
+      const t2 = getPlayerState(2)
+      if (t1.lightAttack.justPressed || t1.heavyAttack.justPressed || t1.moveLeft.justPressed || t1.moveRight.justPressed ||
+          t2.lightAttack.justPressed || t2.heavyAttack.justPressed || t2.moveLeft.justPressed || t2.moveRight.justPressed) {
         startMatch()
       }
       break
@@ -240,8 +241,10 @@ function gameLoop(timestamp) {
       
     case GAME_STATE.MATCH_END:
       // Wait for rematch
-      if (getPlayerState(1).justPressed.f || getPlayerState(1).justPressed.moveRight ||
-          getPlayerState(2).justPressed.f || getPlayerState(2).justPressed.moveRight) {
+      const t1 = getPlayerState(1)
+      const t2 = getPlayerState(2)
+      if (t1.lightAttack.justPressed || t1.heavyAttack.justPressed || t1.moveLeft.justPressed || t1.moveRight.justPressed ||
+          t2.lightAttack.justPressed || t2.heavyAttack.justPressed || t2.moveLeft.justPressed || t2.moveRight.justPressed) {
         startMatch()
       }
       break

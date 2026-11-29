@@ -13,8 +13,11 @@ const COLORS = {
   furnaceGlow: '#ff6b35', // bright orange furnace
   chimney: '#2a1a0a',     // dark chimney
   floorLine: '#ffddaa',   // lit floor line
-  pillar: '#5a4a3a',      // stone pillars
-  banner: '#8b5a2b',      // hanging banner
+  pillar: '#5a4a3a',      // stone pillars (base)
+  pillarFace: '#7a6a5a',  // stone face highlight
+  pillarEdge: '#3a3040',  // stone edge shadow
+  banner: '#8b1a1a',      // deep red cloth
+  bannerEmblem: '#ffd700',// gold emblem
   torchGlow: '#ffaa00',   // warm torch glow
   text: '#f0e6d2',        // off-white text
   healthBarBack: '#1a0a10', // dark health bar background
@@ -27,6 +30,10 @@ const COLORS = {
   vecterRim: '#3fd6f0',   // VEKTOR light rim
   spark: '#ffeecc'        // hit spark color
 }
+
+// Scale factor to make fighters life-sized on the 720px stage
+// Original body height was ~143px from foot to head; scaling 1.5x gives ~215px
+const SCALE = 1.5
 
 // Initialize render with canvas context
 export function initRender(canvasElement) {
@@ -43,7 +50,7 @@ function clear() {
   ctx.fillRect(0, 0, STAGE_W, STAGE_H)
 }
 
-// Draw the dusk arena stage
+// Draw the dusk arena stage with detailed elements
 function drawStage() {
   const ctxLocal = ctx
 
@@ -82,23 +89,56 @@ function drawStage() {
   }
 
   // --- Mid layer: two big stone pillars framing the arena, swaying banner ---
-  const bannerSway = (Math.sin(Date.now() / 200) * 0.5) + 0.5 // 0 to 1
+  const bannerSway = (Math.sin(Date.now() / 200) * 0.3) + 0.7 // 0.7 to 1.0
 
-  // Left pillar
+  // Left pillar with stone shading
   ctxLocal.fillStyle = COLORS.pillar
+  // Main pillar block
   ctxLocal.fillRect(280, 0, 40, FLOOR_Y)
+  // Stone face highlight (left edge)
+  ctxLocal.fillStyle = COLORS.pillarFace
+  ctxLocal.fillRect(280, 0, 8, FLOOR_Y)
+  // Stone edge shadow (right edge)
+  ctxLocal.fillStyle = COLORS.pillarEdge
+  ctxLocal.fillRect(312, 0, 8, FLOOR_Y)
 
-  // Right pillar
+  // Right pillar with stone shading
   ctxLocal.fillRect(STAGE_W - 320, 0, 40, FLOOR_Y)
+  ctxLocal.fillStyle = COLORS.pillarFace
+  ctxLocal.fillRect(STAGE_W - 328, 0, 8, FLOOR_Y)
+  ctxLocal.fillStyle = COLORS.pillarEdge
+  ctxLocal.fillRect(STAGE_W - 312, 0, 8, FLOOR_Y)
 
-  // Banner between pillars - sways slightly
-  const bannerY = FLOOR_Y - 80 - (Math.random() * 20)
-  const bannerStartX = 320
-  const bannerEndX = STAGE_W - 320
-  const bannerHeight = 20 + (Math.random() * 10)
-  const bannerWidth = bannerEndX - bannerStartX
+  // Banner between pillars - deep red cloth with gold emblem and sway
+  const bannerX1 = 320
+  const bannerX2 = STAGE_W - 320
+  const bannerBaseY = FLOOR_Y - 80
+  const bannerHeight = 25 + (Math.random() * 10)
+  const bannerWidth = bannerX2 - bannerX1
+  const swayOffset = Math.sin(Date.now() / 150) * 3 // sway in pixels
   ctxLocal.fillStyle = COLORS.banner
-  ctxLocal.fillRect(bannerStartX, bannerY - (bannerHeight * bannerSway), bannerWidth, bannerHeight)
+  // Draw banner with sway - the whole banner shifts slightly
+  ctxLocal.fillRect(bannerX1, bannerBaseY - swayOffset, bannerWidth, bannerHeight)
+
+  // Gold emblem circle on banner
+  const emblemX = bannerX1 + bannerWidth / 2
+  const emblemY = bannerBaseY + bannerHeight / 2
+  const emblemRadius = 6
+  ctxLocal.fillStyle = COLORS.bannerEmblem
+  ctxLocal.beginPath()
+  ctxLocal.arc(emblemX, emblemY, emblemRadius, 0, Math.PI * 2)
+  ctxLocal.fill()
+
+  // Stitching detail on banner (horizontal lines)
+  ctxLocal.strokeStyle = 'rgba(255, 255, 255, 0.3)'
+  ctxLocal.lineWidth = 1
+  for (let i = 0; i < 3; i++) {
+    const y = bannerBaseY + i * (bannerHeight / 3) - swayOffset
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(bannerX1 + 5, y)
+    ctxLocal.lineTo(bannerX2 - 5, y)
+    ctxLocal.stroke()
+  }
 
   // --- Stone floor with perspective centre line and worn edge markings ---
   // Floor base
@@ -129,17 +169,60 @@ function drawStage() {
     ctxLocal.fillRect(x, FLOOR_Y + 5, w, h)
   }
 
-  // --- Warm torch glow pools at both edges ---
-  // Left torch glow
-  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.4)'
+  // --- Crowd silhouette row / wall texture band behind the floor line ---
+  // Row of spectator silhouettes along the bottom
+  ctxLocal.fillStyle = '#1a1a1a'
+  for (let i = 0; i < 12; i++) {
+    const x = 40 + (i * 50)
+    const spectatorHeight = 12 + Math.random() * 8
+    // Head and shoulders
+    ctxLocal.beginPath()
+    ctxLocal.ellipse(x, FLOOR_Y - 10, 5, spectatorHeight, 0, 0, Math.PI * 2)
+    ctxLocal.fill()
+    // Some have arms up
+    if (Math.random() > 0.5) {
+      ctxLocal.beginPath()
+      ctxLocal.moveTo(x - 3, FLOOR_Y - 10)
+      ctxLocal.lineTo(x - 8, FLOOR_Y - 20)
+      ctxLocal.stroke()
+      ctxLocal.beginPath()
+      ctxLocal.moveTo(x + 3, FLOOR_Y - 10)
+      ctxLocal.lineTo(x + 8, FLOOR_Y - 20)
+      ctxLocal.stroke()
+    }
+  }
+  // Back wall texture hints (vertical lines / bricks)
+  ctxLocal.strokeStyle = '#252020'
+  ctxLocal.lineWidth = 1
+  for (let i = 0; i < 8; i++) {
+    const x = 100 + (i * 70)
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(x, FLOOR_Y + 5)
+    ctxLocal.lineTo(x, FLOOR_Y + 40)
+    ctxLocal.stroke()
+  }
+
+  // --- Warm torch glow pools at both edges, now with flame shapes ---
+  // Left torch - flame shape with radial glow
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.5)'
   ctxLocal.beginPath()
-  ctxLocal.arc(80, FLOOR_Y - 20, 60, 0, Math.PI * 2)
+  ctxLocal.arc(80, FLOOR_Y - 20, 25, 0, Math.PI) // half-circle flame
+  ctxLocal.fill()
+  // Glow around the base
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.2)'
+  ctxLocal.beginPath()
+  ctxLocal.arc(80, FLOOR_Y - 20, 45, 0, Math.PI * 2)
   ctxLocal.fill()
 
-  // Right torch glow
-  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.3)'
+  // Right torch - flame shape with radial glow
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.4)'
   ctxLocal.beginPath()
-  ctxLocal.arc(STAGE_W - 80, FLOOR_Y - 20, 60, 0, Math.PI * 2)
+  ctxLocal.arc(STAGE_W - 80, FLOOR_Y - 20, 25, 0, Math.PI) // half-circle flame
+  ctxLocal.fill()
+  // Glow around the base
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.15)'
+  ctxLocal.beginPath()
+  ctxLocal.arc(STAGE_W - 80, FLOOR_Y - 20, 45, 0, Math.PI * 2)
   ctxLocal.fill()
 
   // --- A few drifting dust motes ---
@@ -159,19 +242,20 @@ function computePose(fighter, isBruno, facing) {
   const state = fighter.state
   const healthPercent = fighter.health / fighter.maxHealth
 
-  // Fighter-specific segment lengths
+  // Fighter-specific segment lengths (will be scaled)
   const legSegments = isBruno
-    ? { thigh: 20, shin: 20, foot: 15 }    // BRUNO: short thick legs
-    : { thigh: 28, shin: 28, foot: 20 }    // VEKTOR: long legs
+    ? { thigh: 20 * SCALE, shin: 20 * SCALE, foot: 15 * SCALE }
+    : { thigh: 28 * SCALE, shin: 28 * SCALE, foot: 20 * SCALE }
 
   const armSegments = isBruno
-    ? { upperarm: 18, forearm: 18, fist: 10 }   // BRUNO: thick arms
-    : { upperarm: 26, forearm: 26, fist: 14 }    // VEKTOR: long arms
+    ? { upperarm: 18 * SCALE, forearm: 18 * SCALE, fist: 10 * SCALE }
+    : { upperarm: 26 * SCALE, forearm: 26 * SCALE, fist: 14 * SCALE }
 
-  // Hip and shoulder anchor points relative to fighter center (before scale)
-  const hipY = 52
-  const shoulderY = hipY - (isBruno ? 84 : 96) // torso height
-  const torsoWidth = isBruno ? 64 : 44
+  // Hip and shoulder anchor points relative to fighter center (before scale adjustment)
+  // hipY is the y-coordinate of the hips relative to the fighter's center
+  const hipY = 52 * SCALE
+  const shoulderY = hipY - (isBruno ? 84 * SCALE : 96 * SCALE) // torso height
+  const torsoWidth = isBruno ? 64 * SCALE : 44 * SCALE
 
   // Base positions (before facing scale adjustment)
   const base = {
@@ -187,7 +271,7 @@ function computePose(fighter, isBruno, facing) {
   let rightArm = { shoulder: { ...base.shoulder }, elbow: { x: 0, y: 0 }, wrist: { x: 0, y: 0 }, fist: { x: 0, y: 0 } }
   let leftLeg = { hip: { ...base.hip }, knee: { x: 0, y: 0 }, ankle: { x: 0, y: 0 }, foot: { x: 0, y: 0 } }
   let rightLeg = { hip: { ...base.hip }, knee: { x: 0, y: 0 }, ankle: { x: 0, y: 0 }, foot: { x: 0, y: 0 } }
-  let head = { x: 0, y: shoulderY - 14 }
+  let head = { x: 0, y: shoulderY - 14 * SCALE }
 
   // --- Determine which arm/leg is "lead" based on facing ---
   // If facing right (1), left arm/leg is "lead"; if facing left (-1), right arm/leg is "lead"
@@ -199,155 +283,145 @@ function computePose(fighter, isBruno, facing) {
   // --- Compute pose based on state ---
   if (state === 'ko') {
     // KO: lying flat on ground, limbs sprawled
-    // Body is horizontal, limbs extended
-    head = { x: 0, y: 80 } // far from camera, lying down
-    // All limbs extended away from body center
-    const sprawlOffset = 30
+    head = { x: 0, y: 80 * SCALE } // far from camera, lying down
+    const sprawlOffset = 30 * SCALE
     leftArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: -sprawlOffset, y: -10 },
-      wrist: { x: -sprawlOffset - 20, y: 10 },
-      fist: { x: -sprawlOffset - 30, y: 0 }
+      elbow: { x: -sprawlOffset, y: -10 * SCALE },
+      wrist: { x: -sprawlOffset - 20 * SCALE, y: 10 * SCALE },
+      fist: { x: -sprawlOffset - 30 * SCALE, y: 0 }
     }
     rightArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: sprawlOffset, y: -10 },
-      wrist: { x: sprawlOffset + 20, y: 10 },
-      fist: { x: sprawlOffset + 30, y: 0 }
+      elbow: { x: sprawlOffset, y: -10 * SCALE },
+      wrist: { x: sprawlOffset + 20 * SCALE, y: 10 * SCALE },
+      fist: { x: sprawlOffset + 30 * SCALE, y: 0 }
     }
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: -sprawlOffset, y: hipY + 20 },
-      ankle: { x: -sprawlOffset - 15, y: hipY + 50 },
-      foot: { x: -sprawlOffset - 25, y: hipY + 60 }
+      knee: { x: -sprawlOffset, y: hipY + 20 * SCALE },
+      ankle: { x: -sprawlOffset - 15 * SCALE, y: hipY + 50 * SCALE },
+      foot: { x: -sprawlOffset - 25 * SCALE, y: hipY + 60 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: sprawlOffset, y: hipY + 20 },
-      ankle: { x: sprawlOffset + 15, y: hipY + 50 },
-      foot: { x: sprawlOffset + 25, y: hipY + 60 }
+      knee: { x: sprawlOffset, y: hipY + 20 * SCALE },
+      ankle: { x: sprawlOffset + 15 * SCALE, y: hipY + 50 * SCALE },
+      foot: { x: sprawlOffset + 25 * SCALE, y: hipY + 60 * SCALE }
     }
   } else if (state === 'hurt') {
     // Hurt: head and torso recoil back
-    head = { x: -8, y: shoulderY - 20 } // recoil back/up
-    // Slight curl - arms pull in, legs tense
+    head = { x: -8 * SCALE, y: shoulderY - 20 * SCALE } // recoil back/up
     leftArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: -10, y: shoulderY + 10 },
-      wrist: { x: -20, y: shoulderY + 30 },
-      fist: { x: -25, y: shoulderY + 40 }
+      elbow: { x: -10 * SCALE, y: shoulderY + 10 * SCALE },
+      wrist: { x: -20 * SCALE, y: shoulderY + 30 * SCALE },
+      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE }
     }
     rightArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: 10, y: shoulderY + 10 },
-      wrist: { x: 20, y: shoulderY + 30 },
-      fist: { x: 25, y: shoulderY + 40 }
+      elbow: { x: 10 * SCALE, y: shoulderY + 10 * SCALE },
+      wrist: { x: 20 * SCALE, y: shoulderY + 30 * SCALE },
+      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE }
     }
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: -8, y: hipY + 10 },
-      ankle: { x: -15, y: hipY + 30 },
-      foot: { x: -20, y: hipY + 40 }
+      knee: { x: -8 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: -15 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: -20 * SCALE, y: hipY + 40 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: 8, y: hipY + 10 },
-      ankle: { x: 15, y: hipY + 30 },
-      foot: { x: 20, y: hipY + 40 }
+      knee: { x: 8 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: 15 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: 20 * SCALE, y: hipY + 40 * SCALE }
     }
   } else if (state === 'jump') {
     // Jumping: legs tucked
-    head = { x: 0, y: shoulderY - 14 }
-    // Legs tucked toward center
-    const tuck = 25
+    head = { x: 0, y: shoulderY - 14 * SCALE }
+    const tuck = 25 * SCALE
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: -tuck, y: hipY + 10 },
-      ankle: { x: -tuck, y: hipY - 10 },
-      foot: { x: -tuck - 5, y: hipY - 25 }
+      knee: { x: -tuck, y: hipY + 10 * SCALE },
+      ankle: { x: -tuck, y: hipY - 10 * SCALE },
+      foot: { x: -tuck - 5 * SCALE, y: hipY - 25 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: tuck, y: hipY + 10 },
-      ankle: { x: tuck, y: hipY - 10 },
-      foot: { x: tuck + 5, y: hipY - 25 }
+      knee: { x: tuck, y: hipY + 10 * SCALE },
+      ankle: { x: tuck, y: hipY - 10 * SCALE },
+      foot: { x: tuck + 5 * SCALE, y: hipY - 25 * SCALE }
     }
     // Arms: guard position, slightly pulled back
     leftArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: -12, y: shoulderY + 20 },
-      wrist: { x: -20, y: shoulderY + 35 },
-      fist: { x: -25, y: shoulderY + 40 }
+      elbow: { x: -12 * SCALE, y: shoulderY + 20 * SCALE },
+      wrist: { x: -20 * SCALE, y: shoulderY + 35 * SCALE },
+      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE }
     }
     rightArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: 12, y: shoulderY + 20 },
-      wrist: { x: 20, y: shoulderY + 35 },
-      fist: { x: 25, y: shoulderY + 40 }
+      elbow: { x: 12 * SCALE, y: shoulderY + 20 * SCALE },
+      wrist: { x: 20 * SCALE, y: shoulderY + 35 * SCALE },
+      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE }
     }
   } else if (state === 'attack_light') {
     // Light attack: fast straight jab with lead arm toward opponent
-    head = { x: 0, y: shoulderY - 14 }
-    // All limbs start neutral, then lead arm extends
-    // Set all to neutral first, then extend lead arm
-    const jabReach = 90 // how far the jab extends
-    // Determine which arm is lead
+    head = { x: 0, y: shoulderY - 14 * SCALE }
+    const jabReach = 90 * SCALE // how far the jab extends
     const leadArm = leadArmIdx === 0 ? leftArm : rightArm
     const trailArm = leadArmIdx === 1 ? leftArm : rightArm
 
     // Neutral trail arm (guard)
     trailArm.shoulder = { ...base.shoulder }
-    trailArm.elbow = { x: (leadArmIdx === 0 ? -12 : 12), y: shoulderY + 20 }
-    trailArm.wrist = { x: (leadArmIdx === 0 ? -20 : 20), y: shoulderY + 35 }
-    trailArm.fist = { x: (leadArmIdx === 0 ? -25 : 25), y: shoulderY + 40 }
+    trailArm.elbow = { x: (leadArmIdx === 0 ? -12 : 12) * SCALE, y: shoulderY + 20 * SCALE }
+    trailArm.wrist = { x: (leadArmIdx === 0 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
+    trailArm.fist = { x: (leadArmIdx === 0 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
 
     // Lead arm extends straight toward opponent (forward direction)
     leadArm.shoulder = { ...base.shoulder }
     const jabX = facing === 1 ? jabReach : -jabReach
-    leadArm.elbow = { x: jabX, y: shoulderY + 20 }
-    leadArm.wrist = { x: jabX + (facing * 8), y: shoulderY + 20 } // straight line
-    leadArm.fist = { x: jabX + (facing * 16), y: shoulderY + 20 }
+    leadArm.elbow = { x: jabX, y: shoulderY + 20 * SCALE }
+    leadArm.wrist = { x: jabX + (facing * 8 * SCALE), y: shoulderY + 20 * SCALE }
+    leadArm.fist = { x: jabX + (facing * 16 * SCALE), y: shoulderY + 20 * SCALE }
     // Other arm stays neutral
     const otherArm = leadArmIdx === 0 ? rightArm : leftArm
     otherArm.shoulder = { ...base.shoulder }
-    otherArm.elbow = { x: (facing === 1 ? -12 : 12), y: shoulderY + 20 }
-    otherArm.wrist = { x: (facing === 1 ? -20 : 20), y: shoulderY + 35 }
-    otherArm.fist = { x: (facing === 1 ? -25 : 25), y: shoulderY + 40 }
+    otherArm.elbow = { x: (facing === 1 ? -12 : 12) * SCALE, y: shoulderY + 20 * SCALE }
+    otherArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
+    otherArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
     // Legs: wide stance, grounded
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? -12 : 12, y: hipY + 10 },
-      ankle: { x: facing === 1 ? -20 : -20, y: hipY + 30 },
-      foot: { x: facing === 1 ? -25 : -25, y: hipY + 45 }
+      knee: { x: facing === 1 ? -12 * SCALE : 12 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? -20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? 12 : -12, y: hipY + 10 },
-      ankle: { x: facing === 1 ? 20 : -20, y: hipY + 30 },
-      foot: { x: facing === 1 ? 25 : -25, y: hipY + 45 }
+      knee: { x: facing === 1 ? 12 * SCALE : -12 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? 20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
     }
   } else if (state === 'attack_heavy') {
     // Heavy attack: big committed swing, rear arm sweeps across with torso twisting
-    head = { x: 0, y: shoulderY - 14 }
+    head = { x: 0, y: shoulderY - 14 * SCALE }
     const swingAngle = Math.PI / 4 // 45 degree swing arc
-    const swingRadius = 80
+    const swingRadius = 80 * SCALE
 
-    // Determine rear arm (opposite of lead)
     const rearArm = leadArmIdx === 0 ? rightArm : leftArm
     const frontArm = leadArmIdx === 0 ? leftArm : rightArm
 
     // Front arm stays in guard position
     frontArm.shoulder = { ...base.shoulder }
-    frontArm.elbow = { x: (facing === 1 ? -10 : 10), y: shoulderY + 20 }
-    frontArm.wrist = { x: (facing === 1 ? -20 : 20), y: shoulderY + 35 }
-    frontArm.fist = { x: (facing === 1 ? -25 : 25), y: shoulderY + 40 }
+    frontArm.elbow = { x: (facing === 1 ? -10 : 10) * SCALE, y: shoulderY + 20 * SCALE }
+    frontArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
+    frontArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
 
     // Rear arm swings in an arc across the body
     rearArm.shoulder = { ...base.shoulder }
-    // Swing angle depends on facing - one direction is clockwise, other is counter
     const swingDirection = facing === 1 ? 1 : -1
     const elbowAngle = swingDirection * swingAngle
-    // Elbow position via rotation
     const elbowX = swingRadius * Math.sin(elbowAngle) * swingDirection
     const elbowY = swingRadius * Math.cos(elbowAngle) * 0.3 + shoulderY
     rearArm.elbow = { x: elbowX, y: elbowY }
@@ -367,148 +441,155 @@ function computePose(fighter, isBruno, facing) {
     // Other arm stays guard
     const otherArm = leadArmIdx === 0 ? rightArm : leftArm
     otherArm.shoulder = { ...base.shoulder }
-    otherArm.elbow = { x: (facing === 1 ? -10 : 10), y: shoulderY + 20 }
-    otherArm.wrist = { x: (facing === 1 ? -20 : 20), y: shoulderY + 35 }
-    otherArm.fist = { x: (facing === 1 ? -25 : 25), y: shoulderY + 40 }
+    otherArm.elbow = { x: (facing === 1 ? -10 : 10) * SCALE, y: shoulderY + 20 * SCALE }
+    otherArm.wrist = { x: (facing === 1 ? -20 : 20) * SCALE, y: shoulderY + 35 * SCALE }
+    otherArm.fist = { x: (facing === 1 ? -25 : 25) * SCALE, y: shoulderY + 40 * SCALE }
 
     // Legs: wide stance, grounded through the attack
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? -15 : 15, y: hipY + 10 },
-      ankle: { x: facing === 1 ? -25 : -25, y: hipY + 30 },
-      foot: { x: facing === 1 ? -30 : -30, y: hipY + 50 }
+      knee: { x: facing === 1 ? -15 * SCALE : 15 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? -30 * SCALE : -30 * SCALE, y: hipY + 50 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? 15 : -15, y: hipY + 10 },
-      ankle: { x: facing === 1 ? 25 : -25, y: hipY + 30 },
-      foot: { x: facing === 1 ? 30 : -30, y: hipY + 50 }
+      knee: { x: facing === 1 ? 15 * SCALE : -15 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? 30 * SCALE : -30 * SCALE, y: hipY + 50 * SCALE }
     }
   } else if (state === 'block') {
     // Blocking: both forearms raised crossed in front
-    head = { x: 0, y: shoulderY - 14 }
-    // Both arms come up in a blocking guard
-    const blockDist = 25 // how far in front of torso
-    const blockHeight = 50 // how high the blocks go
+    head = { x: 0, y: shoulderY - 14 * SCALE }
+    const blockDist = 25 * SCALE // how far in front of torso
+    const blockHeight = 50 * SCALE // how high the blocks go
 
     // Left forearm: goes up and slightly right (in front of torso)
     leftArm.shoulder = { ...base.shoulder }
-    leftArm.elbow = { x: -8, y: shoulderY + 10 }
-    leftArm.wrist = { x: -8 + facing * 15, y: shoulderY - blockHeight + 10 }
-    leftArm.fist = { x: -15 + facing * 20, y: shoulderY - blockHeight + 25 }
+    leftArm.elbow = { x: -8 * SCALE, y: shoulderY + 10 * SCALE }
+    leftArm.wrist = { x: -8 * SCALE + facing * 15 * SCALE, y: shoulderY - blockHeight + 10 * SCALE }
+    leftArm.fist = { x: -15 * SCALE + facing * 20 * SCALE, y: shoulderY - blockHeight + 25 * SCALE }
 
     // Right forearm: crosses over in front
     rightArm.shoulder = { ...base.shoulder }
-    rightArm.elbow = { x: 8 + facing * 5, y: shoulderY + 5 }
-    rightArm.wrist = { x: 8 + facing * 5 + facing * 15, y: shoulderY - blockHeight + 5 }
-    rightArm.fist = { x: 15 + facing * 20, y: shoulderY - blockHeight + 15 }
+    rightArm.elbow = { x: 8 * SCALE + facing * 5 * SCALE, y: shoulderY + 5 * SCALE }
+    rightArm.wrist = { x: 8 * SCALE + facing * 5 * SCALE + facing * 15 * SCALE, y: shoulderY - blockHeight + 5 * SCALE }
+    rightArm.fist = { x: 15 * SCALE + facing * 20 * SCALE, y: shoulderY - blockHeight + 15 * SCALE }
 
     // Legs: wide, grounded stance
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? -10 : 10, y: hipY + 10 },
-      ankle: { x: facing === 1 ? -20 : -20, y: hipY + 30 },
-      foot: { x: facing === 1 ? -25 : -25, y: hipY + 45 }
+      knee: { x: facing === 1 ? -10 * SCALE : 10 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? -20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? -25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: facing === 1 ? 10 : -10, y: hipY + 10 },
-      ankle: { x: facing === 1 ? 20 : -20, y: hipY + 30 },
-      foot: { x: facing === 1 ? 25 : -25, y: hipY + 45 }
+      knee: { x: facing === 1 ? 10 * SCALE : -10 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: facing === 1 ? 20 * SCALE : -20 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: facing === 1 ? 25 * SCALE : -25 * SCALE, y: hipY + 45 * SCALE }
     }
   } else if (state === 'walk') {
     // Walking: legs alternate steps, arms swing slightly
-    // Animation progress based on time/position - we'll compute based on x position
     const walkProgress = (fighter.x % 100) / 100 // 0 to 1 per step
     const swing = Math.sin(walkProgress * Math.PI * 2) * 0.3 // arm swing amplitude
 
-    head = { x: 0, y: shoulderY - 14 }
+    head = { x: 0, y: shoulderY - 14 * SCALE }
 
     // Legs: alternate steps - compute based on progress
     if (walkProgress < 0.5) {
       // Left leg stepping forward
       leftLeg = {
         hip: { ...base.hip },
-        knee: { x: -20, y: hipY + 10 },
-        ankle: { x: -30, y: hipY + 30 },
-        foot: { x: -35, y: hipY + 50 }
+        knee: { x: -20 * SCALE, y: hipY + 10 * SCALE },
+        ankle: { x: -30 * SCALE, y: hipY + 30 * SCALE },
+        foot: { x: -35 * SCALE, y: hipY + 50 * SCALE }
       }
       rightLeg = {
         hip: { ...base.hip },
-        knee: { x: 10, y: hipY + 30 }, // raised/back
-        ankle: { x: 5, y: hipY + 50 },
-        foot: { x: 0, y: hipY + 65 }
+        knee: { x: 10 * SCALE, y: hipY + 30 * SCALE }, // raised/back
+        ankle: { x: 5 * SCALE, y: hipY + 50 * SCALE },
+        foot: { x: 0, y: hipY + 65 * SCALE }
       }
     } else {
       // Right leg stepping forward
       leftLeg = {
         hip: { ...base.hip },
-        knee: { x: 10, y: hipY + 30 },
-        ankle: { x: 5, y: hipY + 50 },
-        foot: { x: 0, y: hipY + 65 }
+        knee: { x: 10 * SCALE, y: hipY + 30 * SCALE },
+        ankle: { x: 5 * SCALE, y: hipY + 50 * SCALE },
+        foot: { x: 0, y: hipY + 65 * SCALE }
       }
       rightLeg = {
         hip: { ...base.hip },
-        knee: { x: -20, y: hipY + 10 },
-        ankle: { x: -30, y: hipY + 30 },
-        foot: { x: -35, y: hipY + 50 }
+        knee: { x: -20 * SCALE, y: hipY + 10 * SCALE },
+        ankle: { x: -30 * SCALE, y: hipY + 30 * SCALE },
+        foot: { x: -35 * SCALE, y: hipY + 50 * SCALE }
       }
     }
     // Arms swing opposite to legs
     const armSwing = facing === 1 ? -swing : swing
     leftArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: -12, y: shoulderY + 20 + (facing === 1 ? swing : -swing) },
-      wrist: { x: -20, y: shoulderY + 35 + (facing === 1 ? swing : -swing) },
-      fist: { x: -25, y: shoulderY + 40 + (facing === 1 ? swing : -swing) }
+      elbow: { x: -12 * SCALE, y: shoulderY + 20 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) },
+      wrist: { x: -20 * SCALE, y: shoulderY + 35 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) },
+      fist: { x: -25 * SCALE, y: shoulderY + 40 * SCALE + (facing === 1 ? swing * SCALE : -swing * SCALE) }
     }
     rightArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: 12, y: shoulderY + 20 - (facing === 1 ? swing : -swing) },
-      wrist: { x: 20, y: shoulderY + 35 - (facing === 1 ? swing : -swing) },
-      fist: { x: 25, y: shoulderY + 40 - (facing === 1 ? swing : -swing) }
+      elbow: { x: 12 * SCALE, y: shoulderY + 20 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) },
+      wrist: { x: 20 * SCALE, y: shoulderY + 35 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) },
+      fist: { x: 25 * SCALE, y: shoulderY + 40 * SCALE - (facing === 1 ? swing * SCALE : -swing * SCALE) }
     }
   } else {
     // Idle (default): gentle breathing bob, guard fists up
-    // For now, just use neutral pose - breathing bob can be added via y-offset in render()
-    head = { x: 0, y: shoulderY - 14 }
+    head = { x: 0, y: shoulderY - 14 * SCALE }
 
     // Neutral guard arms (hands at chin level, protecting face)
     leftArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: -8, y: shoulderY + 12 },
-      wrist: { x: -15, y: shoulderY + 30 },
-      fist: { x: -20, y: shoulderY + 38 }
+      elbow: { x: -8 * SCALE, y: shoulderY + 12 * SCALE },
+      wrist: { x: -15 * SCALE, y: shoulderY + 30 * SCALE },
+      fist: { x: -20 * SCALE, y: shoulderY + 38 * SCALE }
     }
     rightArm = {
       shoulder: { ...base.shoulder },
-      elbow: { x: 8, y: shoulderY + 12 },
-      wrist: { x: 15, y: shoulderY + 30 },
-      fist: { x: 20, y: shoulderY + 38 }
+      elbow: { x: 8 * SCALE, y: shoulderY + 12 * SCALE },
+      wrist: { x: 15 * SCALE, y: shoulderY + 30 * SCALE },
+      fist: { x: 20 * SCALE, y: shoulderY + 38 * SCALE }
     }
 
     // Neutral standing legs
     leftLeg = {
       hip: { ...base.hip },
-      knee: { x: -8, y: hipY + 10 },
-      ankle: { x: -12, y: hipY + 30 },
-      foot: { x: -15, y: hipY + 45 }
+      knee: { x: -8 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: -12 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: -15 * SCALE, y: hipY + 45 * SCALE }
     }
     rightLeg = {
       hip: { ...base.hip },
-      knee: { x: 8, y: hipY + 10 },
-      ankle: { x: 12, y: hipY + 30 },
-      foot: { x: 15, y: hipY + 45 }
+      knee: { x: 8 * SCALE, y: hipY + 10 * SCALE },
+      ankle: { x: 12 * SCALE, y: hipY + 30 * SCALE },
+      foot: { x: 15 * SCALE, y: hipY + 45 * SCALE }
     }
   }
 
   // Add gentle breathing bob to head y-position for idle/walk states
-  // This is a simple oscillation; in a real game it would use delta time
   if (state !== 'ko' && state !== 'hurt' && state !== 'jump' && state !== 'attack_light' && state !== 'attack_heavy' && state !== 'block' && state !== 'walk') {
     // Idle breathing - small oscillation
-    const breathingOffset = Math.sin(Date.now() / 200) * 2
-    head.y = shoulderY - 14 + breathingOffset
+    const breathingOffset = Math.sin(Date.now() / 200) * 2 * SCALE
+    head.y = shoulderY - 14 * SCALE + breathingOffset
   }
+
+  // Return pose data including scale info for floor positioning
+  // The foot's y position relative to fighter center in neutral pose:
+  // hipY + footSegment.foot = 52*SCALE + 45*SCALE = 97*SCALE
+  // The body height from foot to head: (hipY + 45*SCALE) - (shoulderY - 14*SCALE)
+  // = (52*SCALE + 45*SCALE) - (52*SCALE - 84*SCALE - 14*SCALE) ... hmm let me just compute
+  // Actually: shoulderY = hipY - torsoH, so head y = hipY - torsoH - 14*SCALE
+  // foot y (relative to center) = hipY + 45*SCALE
+  // height from foot to head = (hipY + 45*SCALE) - (hipY - torsoH - 14*SCALE) = 45*SCALE + torsoH + 14*SCALE
+  // For BRUNO: torsoH = 84*SCALE, height = 45*SCALE + 84*SCALE + 14*SCALE = 143*SCALE
+  // For VEKTOR: torsoH = 96*SCALE, height = 45*SCALE + 96*SCALE + 14*SCALE = 155*SCALE
 
   return {
     head,
@@ -520,7 +601,7 @@ function computePose(fighter, isBruno, facing) {
     torsoX: -torsoWidth / 2,
     torsoY: shoulderY,
     torsoWidth: torsoWidth,
-    torsoHeight: isBruno ? 84 : 96,
+    torsoHeight: isBruno ? 84 * SCALE : 96 * SCALE,
     // Hip position for shadow
     hipX: 0,
     hipY: hipY,
@@ -528,7 +609,12 @@ function computePose(fighter, isBruno, facing) {
     leadArmIdx,
     trailArmIdx,
     leadLegIdx,
-    trailLegIdx
+    trailLegIdx,
+    // Scale for floor positioning reference
+    scale: SCALE,
+    // Original foot-relative position (without scale): 97 for both fighters
+    // Scaled foot-relative position: 97 * SCALE
+    footRelativeY: 97 * SCALE
   }
 }
 
@@ -537,18 +623,15 @@ function drawShadedPart(x, y, width, height, color, isBruno, lightDir) {
   ctx.fillStyle = color
 
   // Compute shading based on light direction and part orientation
-  // Simple approach: darker on the side opposite light, rim on light side
   const shadeFactor = lightDir.x > 0 ? -0.3 : 0.3 // simple shading factor
 
   // Draw main part with two-tone coloring for 3D effect
-  // Top/left side (lit) gets lighter, bottom/right side (shaded) gets darker
   const litColor = {
     r: parseInt(color.slice(1, 3), 16),
     g: parseInt(color.slice(3, 5), 16),
     b: parseInt(color.slice(5, 7), 16)
   }
 
-  // Compute shaded version
   const shadedR = Math.max(0, Math.min(255, litColor.r + (shadeFactor > 0 ? -30 : 30)))
   const shadedG = Math.max(0, Math.min(255, litColor.g + (shadeFactor > 0 ? -30 : 30)))
   const shadedB = Math.max(0, Math.min(255, litColor.b + (shadeFactor > 0 ? -30 : 30)))
@@ -567,96 +650,11 @@ function drawShadedPart(x, y, width, height, color, isBruno, lightDir) {
   ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
 }
 
-// Draw the articulated fighter
-function drawFighter(fighter, color, isBruno) {
-  if (!ctx) return
-  const x = Math.round(fighter.x)
-  const y = Math.round(fighter.y)
-  const facing = fighter.facing
-  const state = fighter.state
-
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(facing, 1)
-
-  // Compute pose and joint positions
-  const pose = computePose(fighter, isBruno, facing)
-
-  // --- Draw soft ellipse shadow on floor, scales with jump height ---
-  const jumpScale = state === 'jump' ? 1.5 : 1.0
-  const shadowAlpha = state === 'ko' ? 0.3 : 0.15
-  ctx.fillStyle = `rgba(0,0,0,${shadowAlpha})`
-  ctx.beginPath()
-  ctx.ellipse(pose.hipX, FLOOR_Y - 20, 30 * jumpScale, 6 * jumpScale, 0, 0, Math.PI * 2)
-  ctx.fill()
-
-  // --- Draw torso with shaded two-tone coloring ---
-  const torsoX = pose.torsoX
-  const torsoY = pose.torsoY
-  const torsoW = pose.torsoWidth
-  const torsoH = pose.torsoHeight
-
-  // Draw torso rectangle with shading
-  drawShadedPart(torsoX, torsoY, torsoW, torsoH, color, isBruno, { x: 1, y: 0.5 })
-
-  // --- Draw head ---
-  const headX = 0
-  const headY = pose.head.y
-  const headR = 13
-
-  // Head gradient for shading
-  const headGradient = ctx.createLinearGradient(headX - headR, headY - headR, headX + headR, headY + headR)
-  headGradient.addColorStop(0, color)
-  headGradient.addColorStop(1, parseInt(color.slice(1, 3), 16) < 0x40 ? '#555555' : '#222222')
-  ctx.fillStyle = headGradient
-  ctx.beginPath()
-  ctx.arc(headX, headY, headR, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Eye
-  ctx.fillStyle = '#000000'
-  ctx.beginPath()
-  ctx.arc(headX + 3, headY - 2, 2, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Fighter silhouette marker (headband for BRUNO, visor stripe for VEKTOR)
-  if (isBruno) {
-    ctx.fillStyle = '#ffffff'
-    ctx.beginPath()
-    ctx.rect(-14, headY - 24, 28, 5)
-    ctx.fill()
-  } else {
-    // Visor stripe - split color (left half teal, right half slightly different)
-    ctx.fillStyle = '#003344'
-    ctx.beginPath()
-    ctx.rect(-7, headY - 22, 7, 4)
-    ctx.fill()
-    ctx.fillStyle = '#005566'
-    ctx.beginPath()
-    ctx.rect(0, headY - 22, 7, 4)
-    ctx.fill()
-  }
-
-  // --- Draw arms ---
-  // Left arm
-  drawArmSegment(pose.leftArm.shoulder, pose.leftArm.elbow, pose.leftArm.wrist, pose.leftArm.fist, color, isBruno)
-  // Right arm
-  drawArmSegment(pose.rightArm.shoulder, pose.rightArm.elbow, pose.rightArm.wrist, pose.rightArm.fist, color, isBruno)
-
-  // --- Draw legs ---
-  // Left leg
-  drawLegSegment(pose.leftLeg.hip, pose.leftLeg.knee, pose.leftLeg.ankle, pose.leftLeg.foot, color, isBruno)
-  // Right leg
-  drawLegSegment(pose.rightLeg.hip, pose.rightLeg.knee, pose.rightLeg.ankle, pose.rightLeg.foot, color, isBruno)
-
-  ctx.restore()
-}
-
 // Draw a single arm segment (upper arm -> forearm -> fist)
 function drawArmSegment(shoulder, elbow, wrist, fist, color, isBruno) {
   const armSegments = isBruno
-    ? { upperarm: 18, forearm: 18, fist: 10 }
-    : { upperarm: 26, forearm: 26, fist: 14 }
+    ? { upperarm: 18 * SCALE, forearm: 18 * SCALE, fist: 10 * SCALE }
+    : { upperarm: 26 * SCALE, forearm: 26 * SCALE, fist: 14 * SCALE }
 
   const colorObj = {
     r: parseInt(color.slice(1, 3), 16),
@@ -664,9 +662,9 @@ function drawArmSegment(shoulder, elbow, wrist, fist, color, isBruno) {
     b: parseInt(color.slice(5, 7), 16)
   }
 
-  // Upper arm (shoulder to elbow) - draw as filled triangle/rectangle path
+  // Upper arm (shoulder to elbow) - draw as path
   ctx.strokeStyle = color
-  ctx.lineWidth = isBruno ? 5 : 4
+  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
   ctx.lineCap = 'round'
 
   ctx.beginPath()
@@ -682,24 +680,19 @@ function drawArmSegment(shoulder, elbow, wrist, fist, color, isBruno) {
 
   // Fist (small circle at wrist position)
   ctx.beginPath()
-  ctx.arc(wrist.x, wrist.y, isBruno ? 8 : 6, 0, Math.PI * 2)
+  ctx.arc(wrist.x, wrist.y, isBruno ? 8 * SCALE : 6 * SCALE, 0, Math.PI * 2)
   ctx.fillStyle = color
   ctx.fill()
-
-  // Add knuckle detail - small dots along the arm
-  ctx.strokeStyle = parseInt(color.slice(1, 3), 16) < 0x30 ? '#ffffff' : '#000000'
-  ctx.lineWidth = 2
-  // Simple representation: just draw the arm path with weight
 }
 
 // Draw a single leg segment (thigh -> shin -> foot)
 function drawLegSegment(hip, knee, ankle, foot, color, isBruno) {
   const legSegments = isBruno
-    ? { thigh: 20, shin: 20, foot: 15 }
-    : { thigh: 28, shin: 28, foot: 20 }
+    ? { thigh: 20 * SCALE, shin: 20 * SCALE, foot: 15 * SCALE }
+    : { thigh: 28 * SCALE, shin: 28 * SCALE, foot: 20 * SCALE }
 
   ctx.strokeStyle = color
-  ctx.lineWidth = isBruno ? 5 : 4
+  ctx.lineWidth = isBruno ? 5 * SCALE : 4 * SCALE
   ctx.lineCap = 'round'
 
   // Thigh (hip to knee)
@@ -717,7 +710,7 @@ function drawLegSegment(hip, knee, ankle, foot, color, isBruno) {
   // Foot (small rectangle at ankle position)
   ctx.fillStyle = color
   ctx.beginPath()
-  ctx.rect(ankle.x - (isBruno ? 8 : 6), ankle.y - 5, isBruno ? 16 : 12, 8)
+  ctx.rect(ankle.x - (isBruno ? 8 * SCALE : 6 * SCALE), ankle.y - 5 * SCALE, isBruno ? 16 * SCALE : 12 * SCALE, 8 * SCALE)
   ctx.fill()
 }
 
@@ -734,12 +727,12 @@ function drawSparks(sparks) {
     // Burst of short bright streaks radiating from hit point
     const numStreaks = 6
     ctx.strokeStyle = COLORS.spark
-    ctx.lineWidth = 2
+    ctx.lineWidth = 2 * SCALE
     ctx.lineCap = 'round'
 
     for (let i = 0; i < numStreaks; i++) {
       const angle = (i / numStreaks) * Math.PI * 2
-      const length = spark.size * (0.5 + Math.random() * 0.5)
+      const length = spark.size * SCALE * (0.5 + Math.random() * 0.5)
       ctx.beginPath()
       ctx.moveTo(spark.x, spark.y)
       ctx.lineTo(spark.x + Math.cos(angle) * length, spark.y + Math.sin(angle) * length)
@@ -750,7 +743,7 @@ function drawSparks(sparks) {
     const extraStreaks = 4
     for (let i = 0; i < extraStreaks; i++) {
       const extraAngle = Math.random() * Math.PI * 2
-      const extraLength = spark.size * (0.3 + Math.random() * 0.4)
+      const extraLength = spark.size * SCALE * (0.3 + Math.random() * 0.4)
       ctx.beginPath()
       ctx.moveTo(spark.x, spark.y)
       ctx.lineTo(spark.x + Math.cos(extraAngle) * extraLength, spark.y + Math.sin(extraAngle) * extraLength)
@@ -760,9 +753,9 @@ function drawSparks(sparks) {
     // Small ring around the hit point
     ctx.beginPath()
     ctx.strokeStyle = COLORS.spark
-    ctx.lineWidth = 1
+    ctx.lineWidth = 1 * SCALE
     ctx.globalAlpha = Math.max(0.1, spark.life / spark.maxLife) * 0.6
-    ctx.arc(spark.x, spark.y, spark.size * 0.7, 0, Math.PI * 2)
+    ctx.arc(spark.x, spark.y, spark.size * SCALE * 0.7, 0, Math.PI * 2)
     ctx.stroke()
 
     ctx.restore()
@@ -773,21 +766,21 @@ function drawSparks(sparks) {
 function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   if (!ctx) return
 
-  const barHeight = 30
-  const barWidth = 180
-  const barY = 30
+  const barHeight = 30 * SCALE
+  const barWidth = 180 * SCALE
+  const barY = 30 * SCALE
 
   // --- Health bars with angled ends ---
   // Player 1 health bar (BRUNO on left)
   ctx.fillStyle = COLORS.healthBarBack
-  ctx.fillRect(25, barY - 5, barWidth, barHeight + 10) // full background with padding
+  ctx.fillRect(25 * SCALE, barY - 5 * SCALE, barWidth, barHeight + 10 * SCALE) // full background with padding
 
   // Player 1 health fill with angled end
   const p1HealthPercent = Math.max(0, Math.min(1, fighter1.health / fighter1.maxHealth))
   const p1HealthWidth = barWidth * p1HealthPercent
 
   // Gradient for health bar fill
-  const p1Gradient = ctx.createLinearGradient(25, barY - 5, 25 + p1HealthWidth, barY - 5)
+  const p1Gradient = ctx.createLinearGradient(25 * SCALE, barY - 5 * SCALE, 25 * SCALE + p1HealthWidth, barY - 5 * SCALE)
   if (fighter1.type === 'BRUNO') {
     p1Gradient.addColorStop(0, '#ff8c40')
     p1Gradient.addColorStop(1, '#ff4400')
@@ -796,19 +789,17 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     p1Gradient.addColorStop(1, '#35e0d0')
   }
   ctx.fillStyle = p1Gradient
-  // Draw with angled end - wider at base, pointed at tip
   if (p1HealthWidth > 0) {
-    // Draw the main filled area
-    ctx.fillRect(25, barY - 5, p1HealthWidth, barHeight + 10)
+    ctx.fillRect(25 * SCALE, barY - 5 * SCALE, p1HealthWidth, barHeight + 10 * SCALE)
     // Add angle marker at the right end of the fill
-    const angleTipX = 25 + p1HealthWidth
-    const angleDepth = 8
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)'
-    ctx.lineWidth = 3
+    const angleTipX = 25 * SCALE + p1HealthWidth
+    const angleDepth = 8 * SCALE
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
+    ctx.lineWidth = 3 * SCALE
     ctx.beginPath()
-    ctx.moveTo(angleTipX, barY - 5)
-    ctx.lineTo(angleTipX - angleDepth, barY - 5 + angleDepth)
-    ctx.lineTo(angleTipX - angleDepth, barY - 5 - angleDepth)
+    ctx.moveTo(angleTipX, barY - 5 * SCALE)
+    ctx.lineTo(angleTipX - angleDepth, barY - 5 * SCALE + angleDepth)
+    ctx.lineTo(angleTipX - angleDepth, barY - 5 * SCALE - angleDepth)
     ctx.closePath()
     ctx.stroke()
   }
@@ -816,26 +807,26 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   // Player 1 name
   ctx.fillStyle = COLORS.text
   ctx.font = 'bold 15px sans-serif'
-  ctx.fillText('BRUNO', 25, barY - 8)
+  ctx.fillText('BRUNO', 25 * SCALE, barY - 8 * SCALE)
 
-  // Player 1 portrait chip (small square above name or between name and bar)
-  const chipSize = 12
+  // Player 1 portrait chip (small square above name)
+  const chipSize = 12 * SCALE
   ctx.fillStyle = fighter1.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
-  ctx.fillRect(25 + 6, barY - barHeight - 8, chipSize, chipSize)
+  ctx.fillRect(25 * SCALE + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
   ctx.strokeStyle = COLORS.text
-  ctx.lineWidth = 1
-  ctx.strokeRect(25 + 6, barY - barHeight - 8, chipSize, chipSize)
+  ctx.lineWidth = 1 * SCALE
+  ctx.strokeRect(25 * SCALE + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
 
   // Player 2 health bar (VEKTOR on right)
   ctx.fillStyle = COLORS.healthBarBack
-  ctx.fillRect(STAGE_W - 25 - barWidth, barY - 5, barWidth, barHeight + 10)
+  ctx.fillRect(STAGE_W - 25 * SCALE - barWidth, barY - 5 * SCALE, barWidth, barHeight + 10 * SCALE)
 
   // Player 2 health fill with angled end
   const p2HealthPercent = Math.max(0, Math.min(1, fighter2.health / fighter2.maxHealth))
   const p2HealthWidth = barWidth * p2HealthPercent
 
   // Gradient for health bar fill
-  const p2Gradient = ctx.createLinearGradient(STAGE_W - 25 - barWidth, barY - 5, STAGE_W - 25 - barWidth + p2HealthWidth, barY - 5)
+  const p2Gradient = ctx.createLinearGradient(STAGE_W - 25 * SCALE - barWidth, barY - 5 * SCALE, STAGE_W - 25 * SCALE - barWidth + p2HealthWidth, barY - 5 * SCALE)
   if (fighter2.type === 'BRUNO') {
     p2Gradient.addColorStop(0, '#ff8c40')
     p2Gradient.addColorStop(1, '#ff4400')
@@ -845,43 +836,40 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   }
   ctx.fillStyle = p2Gradient
   if (p2HealthWidth > 0) {
-    ctx.fillRect(STAGE_W - 25 - barWidth, barY - 5, p2HealthWidth, barHeight + 10)
+    ctx.fillRect(STAGE_W - 25 * SCALE - barWidth, barY - 5 * SCALE, p2HealthWidth, barHeight + 10 * SCALE)
     // Add angle marker at the left end of the fill (for P2, it's the left side)
-    const angleTipX = STAGE_W - 25 - barWidth + p2HealthWidth
-    const angleDepth = 8
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)'
-    ctx.lineWidth = 3
+    const angleTipX = STAGE_W - 25 * SCALE - barWidth + p2HealthWidth
+    const angleDepth = 8 * SCALE
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'
+    ctx.lineWidth = 3 * SCALE
     ctx.beginPath()
-    ctx.moveTo(angleTipX, barY - 5)
-    ctx.lineTo(angleTipX + angleDepth, barY - 5 + angleDepth)
-    ctx.lineTo(angleTipX + angleDepth, barY - 5 - angleDepth)
+    ctx.moveTo(angleTipX, barY - 5 * SCALE)
+    ctx.lineTo(angleTipX + angleDepth, barY - 5 * SCALE + angleDepth)
+    ctx.lineTo(angleTipX + angleDepth, barY - 5 * SCALE - angleDepth)
     ctx.closePath()
     ctx.stroke()
   }
 
   // Player 2 name
   const nameWidth = ctx.measureText('VEKTOR').width
-  ctx.fillText('VEKTOR', STAGE_W - 25 - barWidth + barWidth - nameWidth, barY - 8)
+  ctx.fillText('VEKTOR', STAGE_W - 25 * SCALE - barWidth + barWidth - nameWidth * SCALE, barY - 8 * SCALE)
 
   // Player 2 portrait chip
   ctx.fillStyle = fighter2.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
-  ctx.fillRect(STAGE_W - 25 - barWidth + 6, barY - barHeight - 8, chipSize, chipSize)
+  ctx.fillRect(STAGE_W - 25 * SCALE - barWidth + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
 
   // --- Lost portion flashes white then drains ---
-  // Simple implementation: if health is decreasing, show a subtle white flash on the drained portion
-  // We use roundTime to create a pulsating effect on the empty portion
   const drainFlashPhase = Math.floor(roundTime / 200) % 2 // pulsates every 200ms
   if (drainFlashPhase === 1) {
-    // Flash the empty portion white briefly
     // P1 empty portion flash
     if (p1HealthPercent < 1) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'
-      ctx.fillRect(25 + p1HealthWidth, barY - 5, barWidth - p1HealthWidth, barHeight + 10)
+      ctx.fillRect(25 * SCALE + p1HealthWidth, barY - 5 * SCALE, barWidth - p1HealthWidth, barHeight + 10 * SCALE)
     }
     // P2 empty portion flash
     if (p2HealthPercent < 1) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'
-      ctx.fillRect(STAGE_W - 25 - barWidth, barY - 5, p2HealthWidth > 0 ? p2HealthWidth : barWidth, barHeight + 10)
+      ctx.fillRect(STAGE_W - 25 * SCALE - barWidth, barY - 5 * SCALE, p2HealthWidth > 0 ? p2HealthWidth : barWidth, barHeight + 10 * SCALE)
     }
   }
 
@@ -889,43 +877,45 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   ctx.fillStyle = fighter1.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
   for (let i = 0; i < wins.p1; i++) {
     ctx.beginPath()
-    ctx.arc(35 + i * 18, barY + barHeight / 2 + 15, 6, 0, Math.PI * 2)
+    ctx.arc(35 * SCALE + i * 18 * SCALE, barY + barHeight / 2 + 15 * SCALE, 6 * SCALE, 0, Math.PI * 2)
     ctx.fill()
   }
   ctx.fillStyle = fighter2.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
   for (let i = 0; i < wins.p2; i++) {
     ctx.beginPath()
-    ctx.arc(STAGE_W - 35 - i * 18, barY + barHeight / 2 + 15, 6, 0, Math.PI * 2)
+    ctx.arc(STAGE_W - 35 * SCALE - i * 18 * SCALE, barY + barHeight / 2 + 15 * SCALE, 6 * SCALE, 0, Math.PI * 2)
     ctx.fill()
   }
 
   // --- Centre timer disc ---
-  const minutes = Math.floor(roundTime / 60)
-  const seconds = Math.floor(roundTime % 60)
-  const timerText = `${minutes}:${seconds.toString().padStart(2, '0')}`
+  // On title screen, skip the timer disc to avoid overlapping the IRONCLASH banner
+  if (displayState !== 'title') {
+    const minutes = Math.floor(roundTime / 60)
+    const seconds = Math.floor(roundTime % 60)
+    const timerText = `${minutes}:${seconds.toString().padStart(2, '0')}`
 
-  ctx.fillStyle = COLORS.text
-  ctx.font = 'bold 18px sans-serif'
-  ctx.textAlign = 'center'
+    ctx.fillStyle = COLORS.text
+    ctx.font = 'bold 18px sans-serif'
+    ctx.textAlign = 'center'
 
-  // Draw timer as a disc: background circle, then text
-  const discX = STAGE_W / 2
-  const discY = barY + barHeight / 2 + 20
-  const discRadius = 22
+    const discX = STAGE_W / 2
+    const discY = barY + barHeight / 2 + 20 * SCALE
+    const discRadius = 22 * SCALE
 
-  // Disc background with subtle gradient
-  const discGradient = ctx.createLinearGradient(discX - discRadius, discY - discRadius, discX + discRadius, discY + discRadius)
-  discGradient.addColorStop(0, 'rgba(255,255,255,0.1)')
-  discGradient.addColorStop(1, 'rgba(0,0,0,0.3)')
-  ctx.fillStyle = discGradient
-  ctx.beginPath()
-  ctx.arc(discX, discY, discRadius, 0, Math.PI * 2)
-  ctx.fill()
+    // Disc background with subtle gradient
+    const discGradient = ctx.createLinearGradient(discX - discRadius, discY - discRadius, discX + discRadius, discY + discRadius)
+    discGradient.addColorStop(0, 'rgba(255,255,255,0.1)')
+    discGradient.addColorStop(1, 'rgba(0,0,0,0.3)')
+    ctx.fillStyle = discGradient
+    ctx.beginPath()
+    ctx.arc(discX, discY, discRadius, 0, Math.PI * 2)
+    ctx.fill()
 
-  // Timer text
-  ctx.font = 'bold 16px sans-serif'
-  ctx.fillStyle = COLORS.text
-  ctx.fillText(timerText, discX, discY + 5)
+    // Timer text
+    ctx.font = 'bold 16px sans-serif'
+    ctx.fillStyle = COLORS.text
+    ctx.fillText(timerText, discX, discY + 5 * SCALE)
+  }
 
   // --- Display-state rendering (title screen, round end, match end) ---
   ctx.textAlign = 'center'
@@ -941,14 +931,15 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
     ctx.save()
     ctx.translate(STAGE_W / 4, 180)
     ctx.scale(1, 1) // facing right by default
-    drawFighterTitle(fighter1, isBruno = true)
+    // Determine isBruno from fighter's own type, not undefined variable
+    drawFighterTitle(fighter1, fighter1.type === 'BRUNO')
     ctx.restore()
 
     // Draw VEKTOR facing left (right to left)
     ctx.save()
     ctx.translate(STAGE_W * 3 / 4, 180)
     ctx.scale(-1, 1) // face left
-    drawFighterTitle(fighter2, isBruno = false)
+    drawFighterTitle(fighter2, fighter2.type === 'BRUNO')
     ctx.restore()
 
     // Controls listed below
@@ -985,35 +976,125 @@ function drawFighterTitle(fighter, isBruno) {
   ctx.translate(x, y)
 
   // Simple head and torso for title screen
-  const torsoW = isBruno ? 50 : 40
-  const torsoH = isBruno ? 70 : 76
+  const torsoW = isBruno ? 50 * SCALE : 40 * SCALE
+  const torsoH = isBruno ? 70 * SCALE : 76 * SCALE
 
   // Torso
   ctx.fillStyle = color
   ctx.beginPath()
-  ctx.rect(-torsoW / 2, 20, torsoW, torsoH)
+  ctx.rect(-torsoW / 2, 20 * SCALE, torsoW, torsoH * SCALE)
   ctx.fill()
 
   // Head
   ctx.beginPath()
-  ctx.arc(0, 5, 11, 0, Math.PI * 2)
+  ctx.arc(0, 5 * SCALE, 11 * SCALE, 0, Math.PI * 2)
   ctx.fill()
 
   // Eye
   ctx.fillStyle = '#000000'
   ctx.beginPath()
-  ctx.arc(2, 5, 3, 0, Math.PI * 2)
+  ctx.arc(2 * SCALE, 5 * SCALE, 3 * SCALE, 0, Math.PI * 2)
   ctx.fill()
 
   // Simple arm indication
   ctx.strokeStyle = color
-  ctx.lineWidth = 4
+  ctx.lineWidth = 4 * SCALE
   ctx.beginPath()
-  ctx.moveTo(-torsoW / 2 + 5, 35)
-  ctx.lineTo(-torsoW / 2 - 10, 50)
-  ctx.moveTo(torsoW / 2 - 5, 35)
-  ctx.lineTo(torsoW / 2 + 10, 50)
+  ctx.moveTo(-torsoW / 2 + 5 * SCALE, 35 * SCALE)
+  ctx.lineTo(-torsoW / 2 - 10 * SCALE, 50 * SCALE)
+  ctx.moveTo(torsoW / 2 - 5 * SCALE, 35 * SCALE)
+  ctx.lineTo(torsoW / 2 + 10 * SCALE, 50 * SCALE)
   ctx.stroke()
+
+  ctx.restore()
+}
+
+// Draw the articulated fighter
+// Fighter: the fighter object
+// color: the color to use for this fighter (BRUNO orange or VEKTOR teal)
+// isBruno: true for BRUNO, false for VEKTOR
+// yOffset: optional y-offset to shift the fighter up/down from the floor baseline
+function drawFighter(fighter, color, isBruno, yOffset = 0) {
+  if (!ctx) return
+  const x = Math.round(fighter.x)
+  const y = Math.round(fighter.y + yOffset)
+  const facing = fighter.facing
+  const state = fighter.state
+
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(facing, 1)
+
+  // Compute pose and joint positions
+  const pose = computePose(fighter, fighter.type === 'BRUNO', facing)
+
+  // --- Draw soft ellipse shadow on floor, scales with jump height ---
+  const jumpScale = state === 'jump' ? 1.5 : 1.0
+  const shadowAlpha = state === 'ko' ? 0.3 : 0.15
+  ctx.fillStyle = `rgba(0,0,0,${shadowAlpha})`
+  // Shadow is under the fighter's hips, scaled for jump height
+  ctx.beginPath()
+  ctx.ellipse(pose.hipX, FLOOR_Y - 20, 30 * jumpScale, 6 * jumpScale, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  // --- Draw torso with shaded two-tone coloring ---
+  const torsoX = pose.torsoX
+  const torsoY = pose.torsoY
+  const torsoW = pose.torsoWidth
+  const torsoH = pose.torsoHeight
+
+  // Draw torso rectangle with shading
+  drawShadedPart(torsoX, torsoY, torsoW, torsoH, color, isBruno, { x: 1, y: 0.5 })
+
+  // --- Draw head ---
+  const headX = 0
+  const headY = pose.head.y
+  const headR = 13 * SCALE
+
+  // Head gradient for shading
+  const headGradient = ctx.createLinearGradient(headX - headR, headY - headR, headX + headR, headY + headR)
+  headGradient.addColorStop(0, color)
+  headGradient.addColorStop(1, parseInt(color.slice(1, 3), 16) < 0x40 ? '#555555' : '#222222')
+  ctx.fillStyle = headGradient
+  ctx.beginPath()
+  ctx.arc(headX, headY, headR, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Eye
+  ctx.fillStyle = '#000000'
+  ctx.beginPath()
+  ctx.arc(headX + 3 * SCALE, headY - 2 * SCALE, 2 * SCALE, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Fighter silhouette marker (headband for BRUNO, visor stripe for VEKTOR)
+  if (fighter.type === 'BRUNO') {
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.rect(-14 * SCALE, headY - 24 * SCALE, 28 * SCALE, 5 * SCALE)
+    ctx.fill()
+  } else {
+    // Visor stripe - split color (left half teal, right half slightly different)
+    ctx.fillStyle = '#003344'
+    ctx.beginPath()
+    ctx.rect(-7 * SCALE, headY - 22 * SCALE, 7 * SCALE, 4 * SCALE)
+    ctx.fill()
+    ctx.fillStyle = '#005566'
+    ctx.beginPath()
+    ctx.rect(0 * SCALE, headY - 22 * SCALE, 7 * SCALE, 4 * SCALE)
+    ctx.fill()
+  }
+
+  // --- Draw arms ---
+  // Left arm
+  drawArmSegment(pose.leftArm.shoulder, pose.leftArm.elbow, pose.leftArm.wrist, pose.leftArm.fist, color, isBruno)
+  // Right arm
+  drawArmSegment(pose.rightArm.shoulder, pose.rightArm.elbow, pose.rightArm.wrist, pose.rightArm.fist, color, isBruno)
+
+  // --- Draw legs ---
+  // Left leg
+  drawLegSegment(pose.leftLeg.hip, pose.leftLeg.knee, pose.leftLeg.ankle, pose.leftLeg.foot, color, isBruno)
+  // Right leg
+  drawLegSegment(pose.rightLeg.hip, pose.rightLeg.knee, pose.rightLeg.ankle, pose.rightLeg.foot, color, isBruno)
 
   ctx.restore()
 }
@@ -1027,8 +1108,17 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   const color2 = fighter2.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
 
   drawStage()
-  drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
-  drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
+
+  // Compute correct y positions so feet stay planted on the floor line
+  // The scaled fighter has foot height of 97*SCALE relative to center
+  // We need: fighter_y + footRelativeY = FLOOR_Y
+  // So: fighter_y = FLOOR_Y - footRelativeY
+  const footRelativeY = 97 * SCALE  // scaled foot position relative to center
+  const fighter1Y = FLOOR_Y - footRelativeY
+  const fighter2Y = FLOOR_Y - footRelativeY
+
+  drawFighter(fighter1, color1, fighter1.type === 'BRUNO', fighter1Y - 52 * SCALE)
+  drawFighter(fighter2, color2, fighter2.type === 'BRUNO', fighter2Y - 52 * SCALE)
   drawSparks(sparkParticles)
   drawHUD(fighter1, fighter2, roundTime, displayState, wins)
 }

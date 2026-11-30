@@ -280,7 +280,7 @@ function drawStage() {
       y = lcg() * (FLOOR_Y - 120) + 80
       size = 1 + lcg() * 1 // sizes 1-2 px
       twinklePhase = lcg()
-    } while (y > terraceY - 30 && y < FLOOR_Y + 30) // avoid terrace area
+    } while (y > FLOOR_Y - 60 && y < FLOOR_Y + 30) // avoid terrace area
     stars.push({ x, y, size, twinklePhase })
   }
   // Draw stars with subtle twinkling based on time

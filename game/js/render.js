@@ -1559,7 +1559,7 @@ function drawFighter(fighter, color, isBruno, yOffset = 0) {
   ctx.restore()
 
   ctx.restore()
-
+}
 
 // Main render function - called each frame
 export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }, extras = {}) {

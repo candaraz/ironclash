@@ -6,9 +6,9 @@ let canvas = null
 
 // Color palette - dusk arena with bright, readable fighters
 const COLORS = {
-  // Sky gradient colors
-  skyTop: '#0d0a20',      // dark blue-purple top
-  skyBottom: '#2a153b',   // burnt orange horizon bottom
+  // Sky gradient colors - deeper purple overall, not near-black
+  skyTop: '#1a0a30',      // deep blue-purple top
+  skyBottom: '#3a204b',   // lighter burnt orange horizon bottom
   // Stage colors
   furnaceGlow: '#ff6b35', // bright orange furnace
   chimney: '#2a1a0a',     // dark chimney
@@ -34,6 +34,7 @@ const COLORS = {
 // Scale factor to make fighters life-sized on the 720px stage
 // Original body height was ~143px from foot to head; scaling 1.5x gives ~215px. Hip sits at 53*SCALE ≈ 80px from feet.
 // Proportions (pixels): feet at 620; legs 80 tall → hip at ~540; torso 540→460; head circle r=17 at ~440
+// Now scaled 1.2x: legs 96, torso head radius ~20, fighters stand ~240 px tall
 const SCALE = 1.5
 
 // Initialize render with canvas context
@@ -195,6 +196,60 @@ function drawStage() {
     ctxLocal.stroke()
   }
 
+  // --- Hanging lanterns from banner beam ---
+  // 2-3 small warm lanterns hanging from banner beam on short cords between pillars
+  const lanternCount = 3
+  const lanternBeamY = bannerBaseY  // banner cord attachment y-level
+  const lanternSpacing = (bannerX2 - bannerX1) / (lanternCount + 1)
+  for (let i = 0; i < lanternCount; i++) {
+    const lanternX = bannerX1 + lanternSpacing * (i + 1)
+    // Gentle sway based on time
+    const sway = Math.sin(Date.now() / 300 + i) * 2
+    const cordLength = 15 + Math.random() * 5
+    // Short cord hanging down from beam
+    ctxLocal.strokeStyle = '#8b5a0b'
+    ctxLocal.lineWidth = 2
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(lanternX, lanternBeamY)
+    ctxLocal.lineTo(lanternX, lanternBeamY + cordLength + sway)
+    ctxLocal.stroke()
+    // Lantern body: warm rounded shape
+    ctxLocal.fillStyle = '#ffa500'
+    ctxLocal.beginPath()
+    ctxLocal.arc(lanternX, lanternBeamY + cordLength + sway, 6, 0, Math.PI * 2)
+    ctxLocal.fill()
+    // Lantern glow: soft yellow pool
+    const glowAlpha = 0.3 + Math.random() * 0.2
+    ctxLocal.fillStyle = `rgba(255, 165, 0, ${glowAlpha})`
+    ctxLocal.beginPath()
+    ctxLocal.arc(lanternX, lanternBeamY + cordLength + sway, 15, 0, Math.PI * 2)
+    ctxLocal.fill()
+  }
+
+  // --- Moon disc large low behind the arena between the pillars ---
+  // Pale warm disc with soft edge glow, centred between pillars, low enough
+  // that its top half fills the empty sky between the banner and fighters
+  const moonCenterX = 320 + (STAGE_W - 640) / 2  // centre between pillars
+  const moonCenterY = 100  // low enough top half fills sky between banner and fighters
+  const moonRadius = 60
+  ctxLocal.fillStyle = '#f5d0a0'
+  ctxLocal.beginPath()
+  ctxLocal.arc(moonCenterX, moonCenterY, moonRadius, 0, Math.PI * 2)
+  ctxLocal.fill()
+  // Soft edge glow around the moon
+  const moonGlowGradient = ctxLocal.createRadialGradient(moonCenterX, moonCenterY, 0, moonCenterX, moonCenterY, moonRadius + 40)
+  moonGlowGradient.addColorStop(0, 'rgba(245, 208, 160, 0.5)')
+  moonGlowGradient.addColorStop(0.5, 'rgba(245, 208, 160, 0.2)')
+  moonGlowGradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctxLocal.fillStyle = moonGlowGradient
+  ctxLocal.beginPath()
+  ctxLocal.arc(moonCenterX, moonCenterY, moonRadius + 40, 0, Math.PI * 2)
+  ctxLocal.fill()
+
+  // --- Warm dusk glow band along the horizon behind the floor line ---
+  ctxLocal.fillStyle = 'rgba(245, 208, 160, 0.15)'
+  ctxLocal.fillRect(0, FLOOR_Y + 10, STAGE_W, 20)
+
   // --- Stone floor with perspective centre line and worn edge markings ---
   // Floor base
   ctxLocal.fillStyle = '#0f0a12'
@@ -257,48 +312,97 @@ function drawStage() {
     }
   }
 
-  // --- Crowd silhouette row / wall texture band behind the floor line ---
-  // Row of spectator silhouettes along the bottom
-  ctxLocal.fillStyle = '#1a1a1a'
-  for (let i = 0; i < 12; i++) {
-    const x = 40 + (i * 50)
-    const spectatorHeight = 12 + Math.random() * 8
-    // Head and shoulders
+  // --- Real crowd: two rows of spectator silhouettes on a raised terrace band ---
+  // Terrace band above the floor line, behind the fighters
+  const terraceY = FLOOR_Y - 30  // raised terrace
+  const terraceHeight = 20
+  const terraceColor = '#2a1520'  // dark plum-ish
+
+  // Terrace background
+  ctxLocal.fillStyle = terraceColor
+  ctxLocal.fillRect(0, terraceY, STAGE_W, terraceHeight)
+
+  // Two rows of spectators: front row and back row
+  // Each spectator: round head on shoulders arc, varied widths/heights, a few with raised arms
+  const darkPlum = '#2d1b2e'
+  const frontRowCount = 12
+  const backRowCount = 12
+  const frontRowBobOffset = 0  // no bob for front row (behind fighters)
+  const backRowBob = (Math.sin(Date.now() / 180) * 2) + 1  // subtle bob for back row
+
+  // --- Front row of spectators (closer to viewer, in front of back row) ---
+  for (let i = 0; i < frontRowCount; i++) {
+    const x = 40 + (i * 55) + (Math.random() * 10)
+    // Varied head size and shoulder width
+    const headWidth = 8 + Math.random() * 6
+    const headHeight = 10 + Math.random() * 6
+    const shoulderWidth = headWidth + 2
+    const shoulderHeight = 6 + Math.random() * 4
+    // Raised arm chance
+    const armUp = Math.random() > 0.7
+
+    // Head on shoulders arc (slightly elliptical)
+    ctxLocal.fillStyle = darkPlum
     ctxLocal.beginPath()
-    ctxLocal.ellipse(x, FLOOR_Y - 10, 5, spectatorHeight, 0, 0, Math.PI * 2)
+    ctxLocal.ellipse(x, terraceY + 5, headWidth / 2, headHeight, 0, 0, Math.PI * 2)
     ctxLocal.fill()
-    // Some have arms up
-    if (Math.random() > 0.5) {
+    // Shoulders
+    ctxLocal.beginPath()
+    ctxLocal.rect(x - shoulderWidth / 2, terraceY + headHeight, shoulderWidth, shoulderHeight)
+    ctxLocal.fill()
+    // Raised arm if applicable
+    if (armUp) {
       ctxLocal.beginPath()
-      ctxLocal.moveTo(x - 3, FLOOR_Y - 10)
-      ctxLocal.lineTo(x - 8, FLOOR_Y - 20)
+      ctxLocal.moveTo(x - 2, terraceY + headHeight)
+      ctxLocal.lineTo(x - 8, terraceY + headHeight - 12)
       ctxLocal.stroke()
       ctxLocal.beginPath()
-      ctxLocal.moveTo(x + 3, FLOOR_Y - 10)
-      ctxLocal.lineTo(x + 8, FLOOR_Y - 20)
+      ctxLocal.moveTo(x + 2, terraceY + headHeight)
+      ctxLocal.lineTo(x + 8, terraceY + headHeight - 12)
       ctxLocal.stroke()
     }
   }
-  // Bobbing crowd silhouettes along the back of the arena, behind the floor line
-  const crowdBob = (Math.sin(Date.now() / 200) * 3) + 2 // bob range 2-5px
-  ctxLocal.fillStyle = '#0d0d0d'
-  for (let i = 0; i < 20; i++) {
-    const x = 30 + (i * 55) + Math.random() * 25
-    const h = 10 + Math.random() * 8
+
+  // --- Back row of spectators (smaller, further back) ---
+  for (let i = 0; i < backRowCount; i++) {
+    const x = 50 + (i * 55) + (Math.random() * 10)
+    // Smaller heads
+    const headWidth = 6 + Math.random() * 4
+    const headHeight = 8 + Math.random() * 4
+    const shoulderWidth = headWidth + 1
+    const shoulderHeight = 5 + Math.random() * 3
+    const armUp = Math.random() > 0.6
+
+    // Head on shoulders arc with bob offset
+    const bobY = backRowBob + Math.random() * 1
+    ctxLocal.fillStyle = darkPlum
     ctxLocal.beginPath()
-    ctxLocal.ellipse(x, FLOOR_Y + crowdBob + 5, 6, h, 0, 0, Math.PI * 2)
+    ctxLocal.ellipse(x, terraceY + 5 + bobY, headWidth / 2, headHeight, 0, 0, Math.PI * 2)
     ctxLocal.fill()
-  }
-  // Back wall texture hints (vertical lines / bricks)
-  ctxLocal.strokeStyle = '#252020'
-  ctxLocal.lineWidth = 1
-  for (let i = 0; i < 8; i++) {
-    const x = 100 + (i * 70)
+    // Shoulders
     ctxLocal.beginPath()
-    ctxLocal.moveTo(x, FLOOR_Y + 5)
-    ctxLocal.lineTo(x, FLOOR_Y + 40)
-    ctxLocal.stroke()
+    ctxLocal.rect(x - shoulderWidth / 2, terraceY + headHeight + bobY, shoulderWidth, shoulderHeight)
+    ctxLocal.fill()
+    // Raised arm if applicable
+    if (armUp) {
+      ctxLocal.beginPath()
+      ctxLocal.moveTo(x - 2, terraceY + headHeight + bobY)
+      ctxLocal.lineTo(x - 8, terraceY + headHeight - 8 + bobY)
+      ctxLocal.stroke()
+      ctxLocal.beginPath()
+      ctxLocal.moveTo(x + 2, terraceY + headHeight + bobY)
+      ctxLocal.lineTo(x + 8, terraceY + headHeight - 8 + bobY)
+      ctxLocal.stroke()
+    }
   }
+
+  // --- Thin railing line in front of the terrace ---
+  ctxLocal.strokeStyle = '#4a2f3a'
+  ctxLocal.lineWidth = 2
+  ctxLocal.beginPath()
+  ctxLocal.moveTo(20, terraceY)
+  ctxLocal.lineTo(STAGE_W - 20, terraceY)
+  ctxLocal.stroke()
 
   // --- Warm torch glow pools at both edges, with animated flames ---
   // Animation time for flicker
@@ -397,24 +501,25 @@ function drawStage() {
 // Per-fighter build: BRUNO is wide and heavy with a broad chest; VEKTOR is
 // narrower, leaner and a touch taller.
 function buildProportions(isBruno) {
+  const scale = 1.2
   return isBruno
     ? {
-        shoulderW: 78, waistW: 52,          // tapered torso, wide shoulders
-        hipY: -80, torsoTopY: -160, headY: -180, headR: 17,
-        armW: 11, legW: 13, fistR: 9, footW: 22,
-        hipX: 6,                            // half-distance between the hip joints
-        frontKneeX: 26, frontAnkleX: 30,    // front leg reaches forward
-        rearKneeX: -22, rearAnkleX: -28,    // rear leg trails behind
-        kneeDrop: 34, ankleY: -10
+        shoulderW: 78 * scale, waistW: 52 * scale,          // tapered torso, wide shoulders
+        hipY: -80 * scale, torsoTopY: -160 * scale, headY: -180 * scale, headR: Math.round(17 * scale),
+        armW: Math.round(11 * scale), legW: Math.round(13 * scale), fistR: Math.round(9 * scale), footW: Math.round(22 * scale),
+        hipX: 6 * scale,                            // half-distance between the hip joints
+        frontKneeX: Math.round(26 * scale), frontAnkleX: Math.round(30 * scale),    // front leg reaches forward
+        rearKneeX: Math.round(-22 * scale), rearAnkleX: Math.round(-28 * scale),    // rear leg trails behind
+        kneeDrop: Math.round(34 * scale), ankleY: Math.round(-10 * scale)
       }
     : {
-        shoulderW: 54, waistW: 38,
-        hipY: -82, torsoTopY: -168, headY: -188, headR: 17,
-        armW: 8, legW: 9, fistR: 9, footW: 18,
-        hipX: 5,
-        frontKneeX: 24, frontAnkleX: 28,
-        rearKneeX: -20, rearAnkleX: -26,
-        kneeDrop: 36, ankleY: -10
+        shoulderW: Math.round(54 * scale), waistW: Math.round(38 * scale),
+        hipY: Math.round(-82 * scale), torsoTopY: Math.round(-168 * scale), headY: Math.round(-188 * scale), headR: Math.round(17 * scale),
+        armW: Math.round(8 * scale), legW: Math.round(9 * scale), fistR: Math.round(9 * scale), footW: Math.round(18 * scale),
+        hipX: Math.round(5 * scale),
+        frontKneeX: Math.round(24 * scale), frontAnkleX: Math.round(28 * scale),
+        rearKneeX: Math.round(-20 * scale), rearAnkleX: Math.round(-26 * scale),
+        kneeDrop: Math.round(36 * scale), ankleY: Math.round(-10 * scale)
       }
 }
 

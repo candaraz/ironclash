@@ -555,24 +555,10 @@ function drawProjectiles(projectiles) {
 
     ctx.save()
 
-    // Trail behind the orb
-    ctx.globalAlpha = 0.35
+    // Core: filled circle with white-hot centre
     ctx.fillStyle = orb.color
-    for (let i = 1; i <= 3; i++) {
-      ctx.beginPath()
-      ctx.arc(orb.x - dir * i * 13, orb.y, Math.max(2, radius * (0.55 - i * 0.12)), 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    // Outer glow
-    ctx.globalAlpha = 1
-    const glow = ctx.createRadialGradient(orb.x, orb.y, 2, orb.x, orb.y, radius * 2)
-    glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
-    glow.addColorStop(0.35, orb.color)
-    glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
-    ctx.fillStyle = glow
     ctx.beginPath()
-    ctx.arc(orb.x, orb.y, radius * 2, 0, Math.PI * 2)
+    ctx.arc(orb.x, orb.y, radius, 0, Math.PI * 2)
     ctx.fill()
 
     // Hot core
@@ -580,6 +566,28 @@ function drawProjectiles(projectiles) {
     ctx.beginPath()
     ctx.arc(orb.x, orb.y, radius * 0.45, 0, Math.PI * 2)
     ctx.fill()
+
+    // Glow: soft radial halo around the core
+    const glow = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, radius + 30)
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.8)')
+    glow.addColorStop(0.4, orb.color)
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(orb.x, orb.y, radius + 30, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Trail behind the orb: 4-5 fading circles along travel direction
+    ctx.globalAlpha = 0.4
+    for (let i = 1; i <= 5; i++) {
+      const trailRadius = Math.max(3, radius * (0.45 - i * 0.09))
+      ctx.beginPath()
+      ctx.arc(orb.x - dir * i * 16, orb.y, trailRadius, 0, Math.PI * 2)
+      ctx.globalAlpha = 0.4 * (1 - i * 0.15)
+      ctx.fillStyle = orb.color
+      ctx.fill()
+    }
+    ctx.globalAlpha = 1
 
     ctx.restore()
   })

@@ -245,6 +245,54 @@ function drawStage() {
   ctxLocal.beginPath()
   ctxLocal.arc(moonCenterX, moonCenterY, moonRadius + 40, 0, Math.PI * 2)
   ctxLocal.fill()
+  // Stronger soft halo around the moon
+  const moonHaloGradient = ctxLocal.createRadialGradient(moonCenterX, moonCenterY, moonRadius, moonCenterX, moonCenterY, moonRadius + 50)
+  moonHaloGradient.addColorStop(0, 'rgba(245, 208, 160, 0.4)')
+  moonHaloGradient.addColorStop(0.5, 'rgba(245, 208, 160, 0.15)')
+  moonHaloGradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctxLocal.fillStyle = moonHaloGradient
+  ctxLocal.beginPath()
+  ctxLocal.arc(moonCenterX, moonCenterY, moonRadius + 50, 0, Math.PI * 2)
+  ctxLocal.fill()
+  // One thin cloud band that slowly passes in front of the moon's lower edge
+  const cloudX = moonCenterX + Math.sin(Date.now() / 500) * 15
+  const cloudY = moonCenterY + moonRadius - 5
+  const cloudWidth = 40 + Math.abs(Math.sin(Date.now() / 300)) * 10
+  const cloudHeight = 15
+  ctxLocal.fillStyle = 'rgba(200, 200, 220, 0.4)'
+  ctxLocal.beginPath()
+  ctxLocal.ellipse(cloudX, cloudY, cloudWidth, cloudHeight, 0, 0, Math.PI * 2)
+  ctxLocal.fill()
+
+  // --- Starfield: ~90 small stars scattered over the sky area above the terrace ---
+  // Deterministic LCG-based star positions (fixed seed for reproducibility)
+  const starSeed = 20241130
+  function lcg() {
+    starSeed = (starSeed * 1103515245 + 12345) & 0x7fffffff
+    return starSeed / 0x7fffffff
+  }
+  const starCount = 90
+  const stars = []
+  for (let i = 0; i < starCount; i++) {
+    let x, y, size, twinklePhase
+    do {
+      x = lcg() * (STAGE_W - 40) + 20
+      y = lcg() * (FLOOR_Y - 120) + 80
+      size = 1 + lcg() * 1 // sizes 1-2 px
+      twinklePhase = lcg()
+    } while (y > terraceY - 30 && y < FLOOR_Y + 30) // avoid terrace area
+    stars.push({ x, y, size, twinklePhase })
+  }
+  // Draw stars with subtle twinkling based on time
+  const time = Date.now() / 200
+  for (let i = 0; i < starCount; i++) {
+    const s = stars[i]
+    const twinkle = 0.5 + 0.5 * Math.sin(time + s.twinklePhase * 100)
+    ctxLocal.fillStyle = `rgba(255, 255, 255, ${0.3 + 0.2 * twinkle})`
+    ctxLocal.beginPath()
+    ctxLocal.arc(s.x, s.y, s.size, 0, Math.PI * 2)
+    ctxLocal.fill()
+  }
 
   // --- Warm dusk glow band along the horizon behind the floor line ---
   ctxLocal.fillStyle = 'rgba(245, 208, 160, 0.15)'
@@ -404,6 +452,27 @@ function drawStage() {
   ctxLocal.lineTo(STAGE_W - 20, terraceY)
   ctxLocal.stroke()
 
+  // --- Drifting mist: 2-3 wide soft horizontal mist bands behind pillars and crowd ---
+  // Translucent pale purple-white ellipses that drift slowly and wrap around
+  const mistDrift = (Math.sin(Date.now() / 800) * 0.5) + 0.5 // slow sideways drift
+  const mistAlpha = 0.08
+  const mistYPositions = [terraceY - 40, terraceY - 70, terraceY - 100]
+  const mistWidth = STAGE_W - 80
+  const mistHeight = 30
+  for (let m = 0; m < mistYPositions.length; m++) {
+    const mistY = mistYPositions[m]
+    const mistXStart = -mistWidth * 0.5 * mistDrift
+    const mistXEnd = STAGE_W + mistWidth * 0.5 * mistDrift
+    ctxLocal.fillStyle = `rgba(200, 180, 220, ${mistAlpha})`
+    ctxLocal.beginPath()
+    ctxLocal.ellipse(mistXStart, mistY, mistWidth, mistHeight, 0, 0, Math.PI * 2)
+    ctxLocal.fill()
+    // Second mist band wrap: draw a second ellipse that continues from right edge
+    ctxLocal.beginPath()
+    ctxLocal.ellipse(STAGE_W + mistWidth * 0.3 * mistDrift, mistY, mistWidth, mistHeight, 0, 0, Math.PI * 2)
+    ctxLocal.fill()
+  }
+
   // --- Warm torch glow pools at both edges, with animated flames ---
   // Animation time for flicker
   const flameTime = Date.now() / 200
@@ -480,6 +549,32 @@ function drawStage() {
     const y = FLOOR_Y - 80 + (Math.random() * 40)
     ctxLocal.beginPath()
     ctxLocal.arc(x, y, 1.5 + Math.random() * 1.5, 0, Math.PI * 2)
+    ctxLocal.fill()
+  }
+
+  // --- Warm centre light: soft radial glow + warm speckles on floor at centre stage ---
+  // Radial warm glow pooled on the floor at centre stage under the fight area
+  const centreGlowAlpha = 0.15
+  const glowRadius = 180
+  const gradient = ctxLocal.createRadialGradient(STAGE_W / 2, FLOOR_Y, 0, STAGE_W / 2, FLOOR_Y, glowRadius)
+  gradient.addColorStop(0, 'rgba(255, 180, 100, 0.3)')
+  gradient.addColorStop(0.5, 'rgba(255, 165, 80, 0.15)')
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctxLocal.fillStyle = gradient
+  ctxLocal.beginPath()
+  ctxLocal.arc(STAGE_W / 2, FLOOR_Y, glowRadius, 0, Math.PI * 2)
+  ctxLocal.fill()
+  // Warm speckles (tiny stone glints) across the floor tiles near centre
+  const speckleCount = 25
+  for (let i = 0; i < speckleCount; i++) {
+    const angle = (i / speckleCount) * Math.PI * 2 + Date.now() / 200
+    const distance = 60 + Math.random() * 40
+    const x = STAGE_W / 2 + Math.cos(angle) * distance
+    const y = FLOOR_Y - 10 + Math.random() * 10
+    const speckleSize = 0.5 + Math.random() * 1
+    ctxLocal.fillStyle = `rgba(255, 140, 50, ${0.3 + 0.2 * Math.sin(Date.now() / 100 + i)})`
+    ctxLocal.beginPath()
+    ctxLocal.arc(x, y, speckleSize, 0, Math.PI * 2)
     ctxLocal.fill()
   }
 }
@@ -1417,8 +1512,64 @@ function drawFighter(fighter, color, isBruno, yOffset = 0) {
   // --- Vektor: chest stripe, shin guards, dark shoes ---
   // Already rendered via the limb functions' costume details above.
 
+  // --- Rim light: thin pale stroke on centre-facing side of torso and head ---
+  // Draw head rim on the centre-facing side (left side for right-facing, right side for left-facing fighters)
+  const headRimWidth = 2
+  ctx.save()
+  ctx.strokeStyle = isBruno ? '#ff8c40' : '#3fd6f0'
+  ctx.lineWidth = headRimWidth
+  ctx.beginPath()
+  // Head rim: arc segment on centre-facing side
+  // For right-facing fighters, rim is on the left (negative x) side of the head
+  // For left-facing fighters, rim is on the right (positive x) side
+  // Head rim: arc segment on centre-facing side
+  // For right-facing fighters, rim is on the left (negative x) side of the head
+  // For left-facing fighters, rim is on the right (positive x) side
+  const fighterFacing = fighter.facing || 1
+  if (fighterFacing > 0) {
+    // Right-facing: draw left-side arc from PI to 2*PI
+    ctx.arc(pose.head.x, pose.head.y, pose.headR, Math.PI, Math.PI * 2, false)
+  } else {
+    // Left-facing: draw right-side arc from 0 to PI
+    ctx.arc(pose.head.x, pose.head.y, pose.headR, 0, Math.PI, false)
+  }
+  ctx.stroke()
   ctx.restore()
-}
+
+  // Draw torso rim on the centre-facing side
+  ctx.save()
+  ctx.strokeStyle = isBruno ? '#ff8c40' : '#3fd6f0'
+  ctx.lineWidth = headRimWidth
+  ctx.beginPath()
+  // Torso rim: depends on orientation
+  // For right-facing fighters, rim is on the left/inside of the torso
+  // For left-facing fighters, rim is on the right/inside of the torso
+  if (fighterFacing > 0) {
+    // Right-facing: draw left-side inward arc
+    const torsoShoulderW = pose.torso.shoulderW
+    const ww = pose.torso.waistW / 2
+    ctx.arc(pose.head.x, pose.head.y, Math.min(torsoShoulderW, ww) * 0.8, Math.PI, 0, false)
+  } else {
+    // Left-facing: draw right-side inward arc
+    const torsoShoulderW = pose.torso.shoulderW
+    const hw = torsoShoulderW / 2
+    ctx.arc(pose.head.x, pose.head.y, Math.min(hw, pose.torso.waistW / 2) * 0.8, 0, Math.PI, false)
+  }
+  ctx.stroke()
+  ctx.restore()
+
+  ctx.restore()
+
+
+// Main render function - called each frame
+export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }, extras = {}) {
+  if (!ctx) return
+
+  const { projectiles = [], shake = { x: 0, y: 0 }, banner = null } = extras
+
+  // Get fighter colors based on type
+  const color1 = fighter1.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
+
 
 // Main render function - called each frame
 export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }, extras = {}) {

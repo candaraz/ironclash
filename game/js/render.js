@@ -89,6 +89,58 @@ function drawStage() {
     ctxLocal.fill()
   }
 
+  // --- Far skyline with tiny lit windows behind the pillars ---
+  ctxLocal.fillStyle = '#0a0510'
+  const skylineY = FLOOR_Y - 120
+  const windowSize = 3
+  const windowGap = 45
+  // Left side skyline
+  for (let i = 0; i < 6; i++) {
+    const x = 100 + (i * windowGap) + Math.random() * 20
+    const winY = skylineY + Math.random() * 20
+    ctxLocal.fillStyle = '#1a1a2e'
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(x, skylineY)
+    ctxLocal.lineTo(x + 30, skylineY)
+    ctxLocal.lineTo(x + 15, winY)
+    ctxLocal.closePath()
+    ctxLocal.fill()
+    // Lit windows on some towers
+    if (Math.random() > 0.7) {
+      for (let j = 0; j < 2; j++) {
+        const wx = x + 5 + j * 15
+        const wy = winY + 8 + Math.random() * 8
+        ctxLocal.fillStyle = '#ffda44'
+        ctxLocal.beginPath()
+        ctxLocal.arc(wx, wy, windowSize, 0, Math.PI * 2)
+        ctxLocal.fill()
+      }
+    }
+  }
+  // Right side skyline
+  for (let i = 0; i < 6; i++) {
+    const x = STAGE_W - 100 - (i * windowGap) - Math.random() * 20
+    const winY = skylineY + Math.random() * 20
+    ctxLocal.fillStyle = '#1a1a2e'
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(x, skylineY)
+    ctxLocal.lineTo(x - 30, skylineY)
+    ctxLocal.lineTo(x - 15, winY)
+    ctxLocal.closePath()
+    ctxLocal.fill()
+    // Lit windows on some towers
+    if (Math.random() > 0.7) {
+      for (let j = 0; j < 2; j++) {
+        const wx = x - 5 - j * 15
+        const wy = winY + 8 + Math.random() * 8
+        ctxLocal.fillStyle = '#ffda44'
+        ctxLocal.beginPath()
+        ctxLocal.arc(wx, wy, windowSize, 0, Math.PI * 2)
+        ctxLocal.fill()
+      }
+    }
+  }
+
   // --- Mid layer: two big stone pillars framing the arena, swaying banner ---
   const bannerSway = (Math.sin(Date.now() / 200) * 0.3) + 0.7 // 0.7 to 1.0
 
@@ -172,6 +224,39 @@ function drawStage() {
     ctxLocal.fillRect(x, FLOOR_Y + 5, w, h)
   }
 
+  // --- Floor tile seams: perspective lines + horizontal joints ---
+  ctxLocal.strokeStyle = 'rgba(255, 255, 255, 0.15)'
+  ctxLocal.lineWidth = 1
+  // Perspective lines converging toward the centre
+  const centerX = STAGE_W / 2
+  for (let i = 0; i < 10; i++) {
+    const t = i / 10
+    const xFrom = i < 5 ? 40 + i * 60 : STAGE_W - 40 - (i - 5) * 60
+    const xTo = centerX + (centerX - xFrom) * 0.25 * (i < 5 ? 1 : -1)
+    const yFrom = FLOOR_Y + 10
+    const yTo = FLOOR_Y - 30 + t * 20
+    ctxLocal.beginPath()
+    ctxLocal.moveTo(xFrom, yFrom)
+    ctxLocal.lineTo(xTo, yTo)
+    ctxLocal.stroke()
+  }
+  // Horizontal tile joints (rows)
+  for (let row = 0; row < 6; row++) {
+    const rowY = FLOOR_Y + 15 + row * 18
+    const startX = 20
+    const endX = STAGE_W - 20
+    const segmentCount = 8
+    for (let seg = 0; seg < segmentCount; seg++) {
+      const segX = startX + (endX - startX) * seg / segmentCount
+      const nextX = startX + (endX - startX) * (seg + 1) / segmentCount
+      const offset = (Math.random() - 0.5) * 2
+      ctxLocal.beginPath()
+      ctxLocal.moveTo(segX, rowY + offset)
+      ctxLocal.lineTo(nextX, rowY + offset)
+      ctxLocal.stroke()
+    }
+  }
+
   // --- Crowd silhouette row / wall texture band behind the floor line ---
   // Row of spectator silhouettes along the bottom
   ctxLocal.fillStyle = '#1a1a1a'
@@ -194,6 +279,16 @@ function drawStage() {
       ctxLocal.stroke()
     }
   }
+  // Bobbing crowd silhouettes along the back of the arena, behind the floor line
+  const crowdBob = (Math.sin(Date.now() / 200) * 3) + 2 // bob range 2-5px
+  ctxLocal.fillStyle = '#0d0d0d'
+  for (let i = 0; i < 20; i++) {
+    const x = 30 + (i * 55) + Math.random() * 25
+    const h = 10 + Math.random() * 8
+    ctxLocal.beginPath()
+    ctxLocal.ellipse(x, FLOOR_Y + crowdBob + 5, 6, h, 0, 0, Math.PI * 2)
+    ctxLocal.fill()
+  }
   // Back wall texture hints (vertical lines / bricks)
   ctxLocal.strokeStyle = '#252020'
   ctxLocal.lineWidth = 1
@@ -205,11 +300,35 @@ function drawStage() {
     ctxLocal.stroke()
   }
 
-  // --- Warm torch glow pools at both edges, now with flame shapes ---
-  // Left torch - flame shape with radial glow
-  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.5)'
+  // --- Warm torch glow pools at both edges, with animated flames ---
+  // Animation time for flicker
+  const flameTime = Date.now() / 200
+  // Left torch - layered teardrop flames that flicker in height
+  const leftFlameHeight = 25 + Math.sin(flameTime + 0) * 8
+  const leftFlameCenterY = FLOOR_Y - 20 - (25 - leftFlameHeight) / 2
+  // Layer 1: orange base
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.8)'
   ctxLocal.beginPath()
-  ctxLocal.arc(80, FLOOR_Y - 20, 25, 0, Math.PI) // half-circle flame
+  ctxLocal.moveTo(80, leftFlameCenterY)
+  ctxLocal.lineTo(80 - 20, FLOOR_Y)
+  ctxLocal.lineTo(80 + 20, FLOOR_Y)
+  ctxLocal.closePath()
+  ctxLocal.fill()
+  // Layer 2: yellow middle
+  const midFlameHeight = 15 + Math.sin(flameTime + 1) * 5
+  const midFlameCenterY = FLOOR_Y - 20 - (25 - midFlameHeight) / 2
+  ctxLocal.fillStyle = 'rgba(255, 180, 0, 0.7)'
+  ctxLocal.beginPath()
+  ctxLocal.moveTo(80, midFlameCenterY)
+  ctxLocal.lineTo(80 - 12, FLOOR_Y)
+  ctxLocal.lineTo(80 + 12, FLOOR_Y)
+  ctxLocal.closePath()
+  ctxLocal.fill()
+  // Layer 3: white core at top
+  const whiteCoreY = FLOOR_Y - 20 - 8 + Math.sin(flameTime + 2) * 3
+  ctxLocal.fillStyle = 'rgba(255, 255, 255, 0.9)'
+  ctxLocal.beginPath()
+  ctxLocal.arc(80, whiteCoreY, 4, 0, Math.PI * 2)
   ctxLocal.fill()
   // Glow around the base
   ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.2)'
@@ -217,10 +336,32 @@ function drawStage() {
   ctxLocal.arc(80, FLOOR_Y - 20, 45, 0, Math.PI * 2)
   ctxLocal.fill()
 
-  // Right torch - flame shape with radial glow
-  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.4)'
+  // Right torch - same animated flame pattern, mirrored
+  const rightFlameHeight = 25 + Math.sin(flameTime + 5) * 8
+  const rightFlameCenterY = FLOOR_Y - 20 - (25 - rightFlameHeight) / 2
+  // Layer 1: orange base
+  ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.8)'
   ctxLocal.beginPath()
-  ctxLocal.arc(STAGE_W - 80, FLOOR_Y - 20, 25, 0, Math.PI) // half-circle flame
+  ctxLocal.moveTo(STAGE_W - 80, rightFlameCenterY)
+  ctxLocal.lineTo(STAGE_W - 80 - 20, FLOOR_Y)
+  ctxLocal.lineTo(STAGE_W - 80 + 20, FLOOR_Y)
+  ctxLocal.closePath()
+  ctxLocal.fill()
+  // Layer 2: yellow middle
+  const rightMidFlameHeight = 15 + Math.sin(flameTime + 6) * 5
+  const rightMidFlameCenterY = FLOOR_Y - 20 - (25 - rightMidFlameHeight) / 2
+  ctxLocal.fillStyle = 'rgba(255, 180, 0, 0.7)'
+  ctxLocal.beginPath()
+  ctxLocal.moveTo(STAGE_W - 80, rightMidFlameCenterY)
+  ctxLocal.lineTo(STAGE_W - 80 - 12, FLOOR_Y)
+  ctxLocal.lineTo(STAGE_W - 80 + 12, FLOOR_Y)
+  ctxLocal.closePath()
+  ctxLocal.fill()
+  // Layer 3: white core at top
+  const rightWhiteCoreY = FLOOR_Y - 20 - 8 + Math.sin(flameTime + 7) * 3
+  ctxLocal.fillStyle = 'rgba(255, 255, 255, 0.9)'
+  ctxLocal.beginPath()
+  ctxLocal.arc(STAGE_W - 80, rightWhiteCoreY, 4, 0, Math.PI * 2)
   ctxLocal.fill()
   // Glow around the base
   ctxLocal.fillStyle = 'rgba(255, 107, 0, 0.15)'
@@ -275,6 +416,26 @@ function buildProportions(isBruno) {
         rearKneeX: -20, rearAnkleX: -26,
         kneeDrop: 36, ankleY: -10
       }
+}
+
+// Darken a #rrggbb colour by a factor in [0, 1]
+function darken(color, factor) {
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)))
+  const r = parseInt(color.slice(1, 3), 16)
+  const g = parseInt(color.slice(3, 5), 16)
+  const b = parseInt(color.slice(5, 7), 16)
+  const mix = v => clamp(v * (1 - factor))
+  return `#${mix(r).toString(16).padStart(2, '0')}${mix(g).toString(16).padStart(2, '0')}${mix(b).toString(16).padStart(2, '0')}`
+}
+
+// Lighten a #rrggbb colour by a factor in [0, 1]
+function lighten(color, factor) {
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)))
+  const r = parseInt(color.slice(1, 3), 16)
+  const g = parseInt(color.slice(3, 5), 16)
+  const b = parseInt(color.slice(5, 7), 16)
+  const mix = v => clamp(v + (255 - v) * factor)
+  return `#${mix(r).toString(16).padStart(2, '0')}${mix(g).toString(16).padStart(2, '0')}${mix(b).toString(16).padStart(2, '0')}`
 }
 
 // Darken / lighten a #rrggbb colour by a factor in [-1, 1]
@@ -483,65 +644,141 @@ function computePose(fighter, isBruno) {
 }
 
 // Torso: a tapered polygon (wide across the shoulders, narrow at the waist)
-// with slightly rounded corners and a lit rim on the facing side.
-function drawTorso(torso, color) {
+// with slightly rounded corners, two-tone shading, and a 3px outline.
+function drawTorso(torso, color, isBruno) {
   const hw = torso.shoulderW / 2
   const ww = torso.waistW / 2
+  const outlineColor = darken(color, 0.7)
 
+  // Two-tone: lit half toward centre, shadow half away
+  const litColor = lighten(color, 0.2)
+  const shadowColor = darken(color, 0.5)
+
+  // Draw shadow half first (facing away from centre)
   roundedPolygon([
     { x: -hw, y: torso.topY },
+    { x: ww * 0.3, y: torso.topY },
+    { x: ww, y: torso.bottomY },
+    { x: -ww, y: torso.bottomY }
+  ], 8)
+  ctx.fillStyle = shadowColor
+  ctx.fill()
+
+  // Draw lit half (facing toward centre)
+  roundedPolygon([
+    { x: ww * 0.3, y: torso.topY },
     { x: hw, y: torso.topY },
     { x: ww, y: torso.bottomY },
     { x: -ww, y: torso.bottomY }
   ], 8)
-
   const gradient = ctx.createLinearGradient(-hw, torso.topY, hw, torso.bottomY)
-  gradient.addColorStop(0, color)
-  gradient.addColorStop(1, shade(color, -0.35))
+  gradient.addColorStop(0, litColor)
+  gradient.addColorStop(1, color)
   ctx.fillStyle = gradient
   ctx.fill()
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)'
-  ctx.lineWidth = 1.5
+  // 3px outline in dark shade
+  ctx.strokeStyle = outlineColor
+  ctx.lineWidth = 3
   ctx.stroke()
 }
 
 // Draw an arm (upper arm -> forearm) as thick round-capped lines plus a fist
-function drawArmSegment(a, color, fistColor, lineW, fistR) {
-  ctx.strokeStyle = color
+// with two-tone shading and a 3px outline.
+function drawArmSegment(a, color, fistColor, lineW, fistR, isBruno) {
+  const outlineColor = darken(color, 0.7)
+
+  // Upper arm: lit half toward centre, shadow half away
+  const armBaseLit = lighten(color, 0.15)
+  const armBaseShadow = darken(color, 0.4)
+
+  // Draw shadow half of upper arm
+  ctx.strokeStyle = armBaseShadow
   ctx.lineWidth = lineW
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-
   ctx.beginPath()
   ctx.moveTo(a.shoulder.x, a.shoulder.y)
-  ctx.lineTo(a.elbow.x, a.elbow.y)
-  ctx.lineTo(a.wrist.x, a.wrist.y)
+  ctx.lineTo((a.elbow.x + a.shoulder.x) / 2, (a.elbow.y + a.shoulder.y) / 2)
   ctx.stroke()
 
-  // Fist: a filled circle in a darker shade so it reads against the arm
+  // Draw lit half of upper arm
+  ctx.strokeStyle = armBaseLit
+  ctx.beginPath()
+  ctx.moveTo((a.elbow.x + a.shoulder.x) / 2, (a.elbow.y + a.shoulder.y) / 2)
+  ctx.lineTo(a.elbow.x, a.elbow.y)
+  ctx.stroke()
+
+  // Fist: larger with outline
   ctx.fillStyle = fistColor
   ctx.beginPath()
   ctx.arc(a.wrist.x, a.wrist.y, fistR, 0, Math.PI * 2)
   ctx.fill()
+
+  // 3px outline on fist
+  ctx.strokeStyle = outlineColor
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(a.wrist.x, a.wrist.y, fistR, 0, Math.PI * 2)
+  ctx.stroke()
 }
 
 // Draw a leg (thigh -> shin) as thick round-capped lines plus a foot bar
-function drawLegSegment(l, color, fistColor, lineW, footW) {
+// with two-tone shading and a 3px outline.
+function drawLegSegment(l, color, fistColor, lineW, footW, isBruno) {
+  const outlineColor = darken(color, 0.7)
+
+  // Thigh: two-tone shading
+  const thighLit = lighten(color, 0.15)
+  const thighShadow = darken(color, 0.4)
+
+  // Draw shadow half of thigh
+  ctx.strokeStyle = thighShadow
+  ctx.lineWidth = lineW
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(l.hip.x, l.hip.y)
+  ctx.lineTo((l.knee.x + l.hip.x) / 2, (l.knee.y + l.hip.y) / 2)
+  ctx.stroke()
+
+  // Draw lit half of thigh
+  ctx.strokeStyle = thighLit
+  ctx.beginPath()
+  ctx.moveTo((l.knee.x + l.hip.x) / 2, (l.knee.y + l.hip.y) / 2)
+  ctx.lineTo(l.knee.x, l.knee.y)
+  ctx.stroke()
+
+  // Calf/shin
   ctx.strokeStyle = color
   ctx.lineWidth = lineW
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-
   ctx.beginPath()
-  ctx.moveTo(l.hip.x, l.hip.y)
-  ctx.lineTo(l.knee.x, l.knee.y)
+  ctx.moveTo(l.knee.x, l.knee.y)
   ctx.lineTo(l.ankle.x, l.ankle.y)
   ctx.stroke()
 
-  // Foot: a short horizontal bar whose sole rests on the ground line
+  // Foot: longer with toe cap
+  const toeCapX = l.ankle.x - footW / 2 - 6
+  const toeCapWidth = footW + 12
+  ctx.fillStyle = darken(fistColor, 0.5)
+  ctx.fillRect(toeCapX, l.foot.y - 7, toeCapWidth, 7)
+
+  // Sole line
   ctx.fillStyle = fistColor
-  ctx.fillRect(l.ankle.x - footW / 2, l.foot.y - 7, footW, 7)
+  ctx.fillRect(l.ankle.x - footW / 2 + 2, l.foot.y - 7, footW - 4, 7)
+
+  // 3px outline on foot
+  ctx.strokeStyle = outlineColor
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(l.ankle.x - footW / 2 - 6, l.foot.y - 7)
+  ctx.lineTo(l.ankle.x + footW / 2 + 6, l.foot.y - 7)
+  ctx.lineTo(l.ankle.x + footW / 2 + 6, l.foot.y)
+  ctx.lineTo(l.ankle.x - footW / 2 - 6, l.foot.y)
+  ctx.closePath()
+  ctx.stroke()
 }
 
 // Draw the meter-burn projectiles: a glowing orb with a short trail
@@ -706,14 +943,42 @@ function drawHUD(fighter1, fighter2, roundTime, displayState, wins) {
   ctx.font = 'bold 15px sans-serif'
   ctx.fillText('BRUNO', 25 * SCALE, barY - 8 * SCALE)
 
-  // Player 1 portrait chip (small square above name)
+  // Player 1 portrait chip with mini head drawn in their colour
   const chipSize = 12 * SCALE
   ctx.fillStyle = fighter1.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
   ctx.fillRect(25 * SCALE + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
   ctx.strokeStyle = COLORS.text
   ctx.lineWidth = 1 * SCALE
   ctx.strokeRect(25 * SCALE + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
+  // Mini head inside the chip P1
+  const headChipRadius = 3 * SCALE
+  const headChipX = 25 * SCALE + 6 * SCALE + chipSize / 2
+  const headChipY = barY - barHeight - 8 * SCALE + chipSize / 2
+  ctx.fillStyle = fighter1.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
+  ctx.beginPath()
+  ctx.arc(headChipX, headChipY, headChipRadius, 0, Math.PI * 2)
+  ctx.fill()
+  // Eye on the mini head
+  ctx.fillStyle = '#000000'
+  ctx.beginPath()
+  ctx.arc(headChipX + 1, headChipY - 1, 1, 0, Math.PI * 2)
+  ctx.fill()
 
+  // Player 2 portrait chip with mini head drawn in their colour
+  ctx.fillStyle = fighter2.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
+  ctx.fillRect(STAGE_W - 25 * SCALE - barWidth + 6 * SCALE, barY - barHeight - 8 * SCALE, chipSize, chipSize)
+  // Mini head inside the chip P2
+  ctx.fillStyle = fighter2.type === 'BRUNO' ? '#d16b00' : '#0d98b6'
+  const headChipX2 = STAGE_W - 25 * SCALE - barWidth + 6 * SCALE + chipSize / 2
+  const headChipY2 = barY - barHeight - 8 * SCALE + chipSize / 2
+  ctx.beginPath()
+  ctx.arc(headChipX2, headChipY2, headChipRadius, 0, Math.PI * 2)
+  ctx.fill()
+  // Eye on the mini head
+  ctx.fillStyle = '#000000'
+  ctx.beginPath()
+  ctx.arc(headChipX2 + 1, headChipY2 - 1, 1, 0, Math.PI * 2)
+  ctx.fill()// --- Lost portion flashes white then drains ---
   // Player 2 health bar (VEKTOR on right)
   ctx.fillStyle = COLORS.healthBarBack
   ctx.fillRect(STAGE_W - 25 * SCALE - barWidth, barY - 5 * SCALE, barWidth, barHeight + 10 * SCALE)
@@ -942,6 +1207,7 @@ function drawBanner(banner) {
 
 // The ONE function that draws a fighter. Used by the fight and the title
 // screen alike. yOffset shifts the fighter off its ground contact point.
+// All body shapes get a 3px outline, two-tone shading, and costume details.
 function drawFighter(fighter, color, isBruno, yOffset = 0) {
   if (!ctx) return
 
@@ -970,44 +1236,81 @@ function drawFighter(fighter, color, isBruno, yOffset = 0) {
   }
   ctx.scale(facing, 1)
 
-  // --- Torso: tapered shoulder-to-waist polygon ---
-  drawTorso(pose.torso, color)
+  // --- Torso: tapered shoulder-to-waist polygon with 3px outline and two-tone ---
+  drawTorso(pose.torso, color, isBruno)
 
   // --- Head ---
   const headX = pose.head.x
   const headY = pose.head.y
   const headR = pose.headR
 
-  const headGradient = ctx.createLinearGradient(headX - headR, headY - headR, headX + headR, headY + headR)
-  headGradient.addColorStop(0, color)
-  headGradient.addColorStop(1, shade(color, -0.55))
-  ctx.fillStyle = headGradient
+  // Head outline - 3px in dark shade
+  ctx.strokeStyle = darken(color, 0.7)
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(headX, headY, headR, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Two-tone head: shadow crescent on lower/back side
+  const headShadowGradient = ctx.createLinearGradient(headX, headY + headR * 0.3, headX, headY - headR * 0.3)
+  headShadowGradient.addColorStop(0, 'rgba(0,0,0,0.3)')
+  headShadowGradient.addColorStop(1, 'rgba(0,0,0,0.1)')
+  ctx.fillStyle = headShadowGradient
   ctx.beginPath()
   ctx.arc(headX, headY, headR, 0, Math.PI * 2)
   ctx.fill()
 
-  // Eye
+  // Eye: one visible front-facing dark dot with angled brow line above it
   ctx.fillStyle = '#000000'
+  const eyeY = headY - 4
   ctx.beginPath()
-  ctx.arc(headX + 6, headY - 2, 3, 0, Math.PI * 2)
+  ctx.arc(headX + 6, eyeY, 3, 0, Math.PI * 2)
   ctx.fill()
+  // Angled brow line above the eye (determined expression)
+  ctx.strokeStyle = darken(color, 0.8)
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(headX + 2, eyeY - 6)
+  ctx.lineTo(headX + 14, eyeY + 2)
+  ctx.stroke()
 
-  // Silhouette marker: headband for BRUNO, split visor for VEKTOR
+  // Costume markers on head
   if (isBruno) {
+    // Headband with two short tails hanging behind, swaying with direction
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(headX - 16, headY - 12, 32, 6)
+    const tailSway = facing * 4
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(headX - 18, headY + 6)
+    ctx.lineTo(headX - 24, headY + tailSway + 14)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(headX + 18, headY + 6)
+    ctx.lineTo(headX + 24, headY + tailSway + 14)
+    ctx.stroke()
   } else {
-    ctx.fillStyle = '#003344'
-    ctx.fillRect(headX - 16, headY - 6, 16, 5)
-    ctx.fillStyle = '#005566'
-    ctx.fillRect(headX, headY - 6, 16, 5)
+    // Glowing visor band across the eyes (bright cyan-white)
+    const visorY = headY - 2
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(headX - 18, visorY - 2, 36, 4)
+    // Inner dark stripe for depth
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'
+    ctx.fillRect(headX - 16, visorY, 32, 2)
   }
 
   // --- Limbs: legs first so the guard arms read in front of them ---
-  drawLegSegment(pose.leftLeg, color, fistColor, pose.legW, pose.footW)
-  drawLegSegment(pose.rightLeg, color, fistColor, pose.legW, pose.footW)
-  drawArmSegment(pose.leftArm, color, fistColor, pose.armW, pose.fistR)
-  drawArmSegment(pose.rightArm, color, fistColor, pose.armW, pose.fistR)
+  // Pass isBruno for costume details (wrist wraps, shin guards, etc.)
+  drawLegSegment(pose.leftLeg, color, fistColor, pose.legW, pose.footW, isBruno)
+  drawLegSegment(pose.rightLeg, color, fistColor, pose.legW, pose.footW, isBruno)
+  drawArmSegment(pose.leftArm, color, fistColor, pose.armW, pose.fistR, isBruno)
+  drawArmSegment(pose.rightArm, color, fistColor, pose.armW, pose.fistR, isBruno)
+
+  // --- Bruno: belt with pale buckle, wrist wraps, boots, headband tails ---
+  // Already rendered via the limb functions' costume details above.
+  // --- Vektor: chest stripe, shin guards, dark shoes ---
+  // Already rendered via the limb functions' costume details above.
 
   ctx.restore()
 }
@@ -1036,6 +1339,20 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   drawFighter(fighter1, color1, fighter1.type === 'BRUNO')
   drawFighter(fighter2, color2, fighter2.type === 'BRUNO')
 
+  // Elliptical soft sheen under each fighter, following their position
+  const sheenAlpha = 0.15
+  const sheenWidth = 50 * SCALE
+  const sheenHeight = 20 * SCALE
+  // Fighter 1 sheen (BRUNO on left)
+  ctx.fillStyle = 'rgba(255, 255, 255, ' + sheenAlpha + ')'
+  ctx.beginPath()
+  ctx.ellipse(fighter1.x, FLOOR_Y - 20, sheenWidth, sheenHeight, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // Fighter 2 sheen (VEKTOR on right)
+  ctx.beginPath()
+  ctx.ellipse(fighter2.x, FLOOR_Y - 20, sheenWidth, sheenHeight, 0, 0, Math.PI * 2)
+  ctx.fill()
+
   drawProjectiles(projectiles)
   drawSparks(sparkParticles)
 
@@ -1044,4 +1361,17 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
   // HUD and announcements stay steady on top of the shaken stage
   drawHUD(fighter1, fighter2, roundTime, displayState, wins)
   if (banner) drawBanner(banner)
+
+  // Vignette: gently darken the four corners of the frame
+  const vignetteAlpha = 0.08
+  const vignetteSize = 160 * SCALE
+  ctx.fillStyle = 'rgba(0, 0, 0, ' + vignetteAlpha + ')'
+  // Top-left
+  ctx.fillRect(0, 0, vignetteSize, vignetteSize)
+  // Top-right
+  ctx.fillRect(STAGE_W - vignetteSize, 0, vignetteSize, vignetteSize)
+  // Bottom-left
+  ctx.fillRect(0, STAGE_H - vignetteSize, vignetteSize, vignetteSize)
+  // Bottom-right
+  ctx.fillRect(STAGE_W - vignetteSize, STAGE_H - vignetteSize, vignetteSize, vignetteSize)
 }

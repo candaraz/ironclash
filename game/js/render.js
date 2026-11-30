@@ -266,7 +266,7 @@ function drawStage() {
 
   // --- Starfield: ~90 small stars scattered over the sky area above the terrace ---
   // Deterministic LCG-based star positions (fixed seed for reproducibility)
-  const starSeed = 20241130
+  let starSeed = 20241130
   function lcg() {
     starSeed = (starSeed * 1103515245 + 12345) & 0x7fffffff
     return starSeed / 0x7fffffff

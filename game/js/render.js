@@ -1569,16 +1569,6 @@ export function render(fighter1, fighter2, roundTime, displayState, sparkParticl
 
   // Get fighter colors based on type
   const color1 = fighter1.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
-
-
-// Main render function - called each frame
-export function render(fighter1, fighter2, roundTime, displayState, sparkParticles = [], wins = { p1: 0, p2: 0 }, extras = {}) {
-  if (!ctx) return
-
-  const { projectiles = [], shake = { x: 0, y: 0 }, banner = null } = extras
-
-  // Get fighter colors based on type
-  const color1 = fighter1.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
   const color2 = fighter2.type === 'BRUNO' ? COLORS.brunoBase : COLORS.vecterBase
 
   // Clear the full canvas first so a shaken stage never leaves stale edges
